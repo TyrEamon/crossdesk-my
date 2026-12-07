@@ -19,11 +19,19 @@ import android.widget.TextView;
 @SuppressLint("ViewConstructor")
 final class VirtualMouseBar extends LinearLayout {
     static final int WIDTH_DP = 140, HEIGHT_DP = 68;
+    /** Collapsed footprint: a pill holding nothing but the mouse glyph. */
+    private static final int PILL_WIDTH_DP = 56, PILL_HEIGHT_DP = 30;
     final FrameLayout dragHandle;
+    /** Compact face; tapping it restores the three keys. */
+    final FrameLayout toggle;
     final int pointerLift;
     private final RemoteMouseInput input;
     private final MobileUi ui;
     private final TextView[] keys = new TextView[3];
+    private final LinearLayout row;
+    private boolean collapsed;
+    /** Set by the owner so it can reposition after the footprint changes. */
+    Runnable onCollapsedChanged;
     private int generation;
 
     VirtualMouseBar(MobileUi ui, RemoteMouseInput input) {
@@ -40,7 +48,7 @@ final class VirtualMouseBar extends LinearLayout {
         grip.setBackground(ui.background(MobileUi.SECONDARY, 2));
         dragHandle.addView(grip, new FrameLayout.LayoutParams(ui.dp(28), ui.dp(3), Gravity.CENTER));
         addView(dragHandle, new LayoutParams(LayoutParams.MATCH_PARENT, ui.dp(20)));
-        LinearLayout row = ui.row();
+        row = ui.row();
         row.setPadding(ui.dp(4), 0, ui.dp(4), 0);
         row.setMotionEventSplittingEnabled(true);
         addView(row, new LayoutParams(LayoutParams.MATCH_PARENT, ui.dp(48)));
@@ -48,8 +56,36 @@ final class VirtualMouseBar extends LinearLayout {
         keys[1] = key(L10n.tr("鼠标滚轮，上下滑动，可滑出按键范围"), 1);
         keys[2] = key(L10n.tr("鼠标右键，按住并拖动，松开结束拖拽"), 2);
         for (TextView key : keys) row.addView(key, new LayoutParams(0, ui.dp(44), 1));
+        toggle = new FrameLayout(ui.context);
+        toggle.setContentDescription(L10n.tr("虚拟鼠标"));
+        toggle.addView(ui.icon("mouse", 0xFF303640),
+                new FrameLayout.LayoutParams(ui.dp(22), ui.dp(22), Gravity.CENTER));
+        toggle.setVisibility(GONE);
+        addView(toggle, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
         input.didCancel = this::resetTouches;
         setContentDescription(L10n.tr("虚拟鼠标"));
+    }
+
+    boolean collapsed() { return collapsed; }
+
+    /**
+     * Collapses the bar to a pill or restores the keys. The footprint shrinks with it, so the
+     * owner is told to re-run its placement: the picture keeps its own padding around the bar.
+     */
+    void setCollapsed(boolean value) {
+        if (collapsed == value) return;
+        collapsed = value;
+        if (value) cancelInput();
+        dragHandle.setVisibility(value ? GONE : VISIBLE);
+        row.setVisibility(value ? GONE : VISIBLE);
+        toggle.setVisibility(value ? VISIBLE : GONE);
+        // Mutate the instance the parent installed: swapping in a LinearLayout.LayoutParams
+        // would make FrameLayout.onMeasure cast it to its own type and fail.
+        android.view.ViewGroup.LayoutParams params = getLayoutParams();
+        params.width = ui.dp(value ? PILL_WIDTH_DP : WIDTH_DP);
+        params.height = ui.dp(value ? PILL_HEIGHT_DP : HEIGHT_DP);
+        setLayoutParams(params);
+        if (onCollapsedChanged != null) onCollapsedChanged.run();
     }
 
     @SuppressLint("ClickableViewAccessibility") // Touch sends real down/up; performClick serves accessibility only.

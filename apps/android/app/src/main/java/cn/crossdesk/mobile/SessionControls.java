@@ -222,7 +222,10 @@ final class SessionControls extends FrameLayout {
         mouseBar=bar;
         // Keep the bar above the video for split touch, and below the orb and menu.
         safeArea.addView(bar,controlsIndex,new FrameLayout.LayoutParams(ui.dp(VirtualMouseBar.WIDTH_DP),ui.dp(VirtualMouseBar.HEIGHT_DP),Gravity.TOP|Gravity.LEFT));
-        drag(bar.dragHandle,bar,null);
+        // A tap folds the bar into its pill; the pill expands it again. Both stay draggable.
+        drag(bar.dragHandle,bar,()->bar.setCollapsed(true));
+        drag(bar.toggle,bar,()->bar.setCollapsed(false));
+        bar.onCollapsedChanged=this::positionMouse;
         bar.setVisibility(GONE);
     }
     void cancelMouseInput(){if(gameVideo!=null)gameVideo.releaseMouse();if(mouseBar!=null)mouseBar.cancelInput(); if(gameActive)gamePad.release();}
@@ -245,9 +248,10 @@ final class SessionControls extends FrameLayout {
             gameVideo.positionMouseBar(null, 0, 0);
             return;
         }
-        float height = ui.dp(VirtualMouseBar.HEIGHT_DP);
-        float maxY = getHeight() - height - ui.dp(8);
-        gameVideo.positionMouseBar(mouseBar, getWidth() - ui.dp(VirtualMouseBar.WIDTH_DP + 8), maxY);
+        // Width and height follow the collapsed state, so read them from the bar itself.
+        android.view.ViewGroup.LayoutParams barSize = mouseBar.getLayoutParams();
+        float maxY = getHeight() - barSize.height - ui.dp(8);
+        gameVideo.positionMouseBar(mouseBar, getWidth() - barSize.width - ui.dp(8), maxY);
         mouseBar.setVisibility(VISIBLE);
     }
     void setMuted(boolean value){muted=value;if(menu!=null&&menuPage.equals("controls"))openMenu("controls");}

@@ -79,3 +79,4 @@
 未改动的部分：`SessionAction` 的平台映射（Windows Win+D / Win+Tab；macOS 只给 Ctrl+↑ Mission Control；Linux 看桌面环境）。若宿主平台是 macOS/Linux 无法映射，这两个入口会自动不出现在栏里，不会留一个按了没反应的按钮。
 
 **待复验**：重跑 Actions 后装包，先只验这两条——点「显示桌面」看宿主是否真的回到桌面、点「展开所有窗口」看是否进任务视图；横屏看六行是否在左上角、右侧四按钮是否从顶部开始排。
+4. **虚拟鼠标条可折叠**（对照 UU 远程）：点拖动条（顶部那条短横）把 140×68dp 的三键条折成 56×30dp 的白色药丸，只留一个鼠标图标；点药丸展开回三键。药丸同样可拖。实现上没有新开一套放置逻辑——`setCollapsed` 直接改自身 LayoutParams 的宽高，再回调 `SessionControls.positionMouse()`，`RemoteVideoView` 那边本来就按 `virtualMouse.getLayoutParams().height` 算 `mouseBarMaxY` 和贴边位置，所以画面让位、指针吸附、越界回弹都自动跟着新尺寸走。注意：改 LayoutParams 必须改动父容器装进去的那个实例（`getLayoutParams()` 取到再改字段），换成 `LinearLayout.LayoutParams` 会被 `FrameLayout.onMeasure` 强转时炸掉。
