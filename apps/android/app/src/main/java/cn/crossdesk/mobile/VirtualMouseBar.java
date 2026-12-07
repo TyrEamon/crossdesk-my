@@ -15,27 +15,25 @@ import android.widget.TextView;
 
 /**
  * Virtual mouse for touch sessions. The expanded face is one vertical rounded body: the two
- * buttons share the upper half and the wheel straddles the seam between them, while the lower
- * half stays blank and carries the drag. Folding it turns the whole control into a small round
- * mouse badge, so it stops covering the picture.
+ * buttons share the upper half, the wheel straddles the seam between them and the lower half
+ * stays blank, carrying only the local drag and a tap that folds the body into its badge.
  *
  * <p>Only the face changes here: the pointer, button and wheel semantics still go through
  * {@link RemoteMouseInput}.
  */
 @SuppressLint("ViewConstructor")
 final class VirtualMouseBar extends FrameLayout {
-    /** Expanded footprint: body plus the strip that holds the collapse button. */
-    static final int WIDTH_DP = 96, HEIGHT_DP = 180;
-    private static final int BODY_DP = 96, BODY_HEIGHT_DP = 136;
-    /** Strip above the body; also the collapse button's tap box. */
-    private static final int STRIP_DP = 48, COLLAPSE_DP = 48;
+    /** Expanded footprint is the body itself; the old close strip is gone. */
+    static final int WIDTH_DP = 96, HEIGHT_DP = 136;
     /** Upper half ends here: 46% of the body, matching the approved sketch. */
-    private static final int TOP_HALF_DP = 62;
-    private static final int WHEEL_WIDTH_DP = 26, WHEEL_HEIGHT_DP = 48;
-    private static final int COLLAPSED_DP = 48, BADGE_DP = 36;
-    private static final int FACE = 0xFFEDF0F4, EDGE = 0xFFD4DAE2;
+    static final int TOP_HALF_DP = 62;
+    static final int WHEEL_WIDTH_DP = 26, WHEEL_HEIGHT_DP = 48;
+    static final int COLLAPSED_DP = 48, BADGE_DP = 36;
+    /** Deep translucent body so it reads over both light and dark remote desktops. */
+    private static final int SHELL = 0xD9292C30, OUTLINE = 0x26FFFFFF, SEAM = 0x2EFFFFFF;
+    private static final int TREAD = 0xFFC7CCD4, PRESSED = 0x40FFFFFF, ICON = 0xFFD7DCE4;
 
-    /** Lower half of the body; dragging it moves the bar. */
+    /** Lower half of the body: dragging it moves the bar, a tap folds it. */
     final FrameLayout dragHandle;
     /** Round badge shown while collapsed; tapping it restores the body. */
     final FrameLayout toggle;
@@ -44,7 +42,6 @@ final class VirtualMouseBar extends FrameLayout {
     private final RemoteMouseInput input;
     private final MobileUi ui;
     private final FrameLayout body;
-    private final FrameLayout collapse;
     private final TextView[] keys = new TextView[3];
     private boolean collapsed;
     /** Set by the owner so it can persist the state and reposition after the footprint changes. */
@@ -60,13 +57,11 @@ final class VirtualMouseBar extends FrameLayout {
         setClipToPadding(false);
 
         body = new FrameLayout(ui.context);
-        GradientDrawable shell = ui.background(Color.WHITE, 18);
-        shell.setStroke(ui.dp(.5f), EDGE);
+        GradientDrawable shell = ui.background(SHELL, 18);
+        shell.setStroke(ui.dp(.5f), OUTLINE);
         body.setBackground(shell);
         body.setMotionEventSplittingEnabled(true);
-        LayoutParams bodyParams = new LayoutParams(ui.dp(BODY_DP), ui.dp(BODY_HEIGHT_DP), Gravity.TOP | Gravity.LEFT);
-        bodyParams.topMargin = ui.dp(STRIP_DP);
-        addView(body, bodyParams);
+        addView(body, new LayoutParams(ui.dp(WIDTH_DP), ui.dp(HEIGHT_DP), Gravity.TOP | Gravity.LEFT));
 
         keys[0] = key(L10n.tr("鼠标左键，按住并拖动，松开结束拖拽"), 0);
         keys[1] = key(L10n.tr("鼠标滚轮，上下滑动，可滑出按键范围"), 1);
@@ -76,52 +71,39 @@ final class VirtualMouseBar extends FrameLayout {
         body.addView(keys[0], half(Gravity.LEFT));
         body.addView(keys[2], half(Gravity.RIGHT));
         View seam = new View(ui.context);
-        seam.setBackground(ui.background(EDGE, 0));
+        seam.setBackground(ui.background(SEAM, 0));
         body.addView(seam, new LayoutParams(ui.dp(1), ui.dp(TOP_HALF_DP), Gravity.TOP | Gravity.CENTER_HORIZONTAL));
         LayoutParams wheelParams = new LayoutParams(ui.dp(WHEEL_WIDTH_DP), ui.dp(WHEEL_HEIGHT_DP),
                 Gravity.TOP | Gravity.CENTER_HORIZONTAL);
         wheelParams.topMargin = (ui.dp(TOP_HALF_DP) - ui.dp(WHEEL_HEIGHT_DP)) / 2;
         body.addView(keys[1], wheelParams);
         View split = new View(ui.context);
-        split.setBackground(ui.background(EDGE, 0));
-        LayoutParams splitParams = new LayoutParams(ui.dp(BODY_DP), ui.dp(1), Gravity.TOP);
+        split.setBackground(ui.background(SEAM, 0));
+        LayoutParams splitParams = new LayoutParams(ui.dp(WIDTH_DP), ui.dp(1), Gravity.TOP);
         splitParams.topMargin = ui.dp(TOP_HALF_DP);
         body.addView(split, splitParams);
 
         dragHandle = new FrameLayout(ui.context);
         dragHandle.setContentDescription(L10n.tr("拖动虚拟鼠标"));
         View grip = new View(ui.context);
-        grip.setBackground(ui.background(0x33303640, 2));
+        grip.setBackground(ui.background(0x66FFFFFF, 2));
         FrameLayout.LayoutParams gripParams = new FrameLayout.LayoutParams(ui.dp(24), ui.dp(3),
                 Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
         gripParams.bottomMargin = ui.dp(14);
         dragHandle.addView(grip, gripParams);
-        LayoutParams handleParams = new LayoutParams(ui.dp(BODY_DP),
-                ui.dp(BODY_HEIGHT_DP - TOP_HALF_DP - 1), Gravity.TOP);
+        LayoutParams handleParams = new LayoutParams(ui.dp(WIDTH_DP),
+                ui.dp(HEIGHT_DP - TOP_HALF_DP - 1), Gravity.TOP);
         handleParams.topMargin = ui.dp(TOP_HALF_DP + 1);
         body.addView(dragHandle, handleParams);
-
-        collapse = new FrameLayout(ui.context);
-        collapse.setContentDescription(L10n.tr("收起虚拟鼠标"));
-        View closeFace = new View(ui.context);
-        GradientDrawable closeShell = ui.background(0xF2FFFFFF, 15);
-        closeShell.setStroke(ui.dp(.5f), EDGE);
-        closeFace.setBackground(closeShell);
-        collapse.addView(closeFace, new FrameLayout.LayoutParams(ui.dp(30), ui.dp(30), Gravity.CENTER));
-        collapse.addView(ui.icon("close", 0xFF303640),
-                new FrameLayout.LayoutParams(ui.dp(14), ui.dp(14), Gravity.CENTER));
-        collapse.setClickable(true);
-        collapse.setFocusable(true);
-        addView(collapse, new LayoutParams(ui.dp(COLLAPSE_DP), ui.dp(COLLAPSE_DP), Gravity.TOP | Gravity.RIGHT));
 
         toggle = new FrameLayout(ui.context);
         toggle.setContentDescription(L10n.tr("展开虚拟鼠标"));
         View badge = new View(ui.context);
-        GradientDrawable badgeShell = ui.background(0xF2FFFFFF, BADGE_DP / 2);
-        badgeShell.setStroke(ui.dp(.5f), EDGE);
+        GradientDrawable badgeShell = ui.background(SHELL, BADGE_DP / 2);
+        badgeShell.setStroke(ui.dp(.5f), OUTLINE);
         badge.setBackground(badgeShell);
         toggle.addView(badge, new FrameLayout.LayoutParams(ui.dp(BADGE_DP), ui.dp(BADGE_DP), Gravity.CENTER));
-        toggle.addView(ui.icon("mouse", 0xFF303640),
+        toggle.addView(ui.icon("mouse", ICON),
                 new FrameLayout.LayoutParams(ui.dp(20), ui.dp(20), Gravity.CENTER));
         toggle.setClickable(true);
         toggle.setFocusable(true);
@@ -133,7 +115,7 @@ final class VirtualMouseBar extends FrameLayout {
     }
 
     private LayoutParams half(int gravity) {
-        return new LayoutParams(ui.dp(BODY_DP / 2), ui.dp(TOP_HALF_DP), Gravity.TOP | gravity);
+        return new LayoutParams(ui.dp(WIDTH_DP / 2), ui.dp(TOP_HALF_DP), Gravity.TOP | gravity);
     }
 
     boolean collapsed() { return collapsed; }
@@ -147,7 +129,6 @@ final class VirtualMouseBar extends FrameLayout {
         collapsed = value;
         cancelInput();
         body.setVisibility(value ? GONE : VISIBLE);
-        collapse.setVisibility(value ? GONE : VISIBLE);
         toggle.setVisibility(value ? VISIBLE : GONE);
         // Mutate the instance the parent installed: swapping in a LinearLayout.LayoutParams
         // would make FrameLayout.onMeasure cast it to its own type and fail.
@@ -239,18 +220,16 @@ final class VirtualMouseBar extends FrameLayout {
     }
 
     /**
-     * Paints one face of the body. The outer corners follow the shell radius, the inner ones stay
-     * tight so the halves read as one body split by the seam.
+     * Paints one face of the body. Faces stay transparent over the shell, so only the press wash
+     * and the wheel treads carry colour; the outer corners follow the shell radius.
      */
     private void highlight(TextView key, int index, boolean pressed) {
         key.setPressed(pressed);
-        key.setTextColor(pressed ? Color.WHITE : 0xB8303640);
-        GradientDrawable face = ui.background(pressed ? MobileUi.BLUE : FACE, 0);
+        key.setTextColor(pressed ? Color.WHITE : TREAD);
+        GradientDrawable face = ui.background(pressed ? PRESSED : Color.TRANSPARENT, 0);
         float outer = ui.dp(16), inner = ui.dp(3);
-        float wheel = ui.dp(8);
         if (index == 1) {
-            face.setCornerRadius(wheel);
-            face.setStroke(ui.dp(.5f), pressed ? MobileUi.BLUE : EDGE);
+            face.setCornerRadius(ui.dp(8));
         } else if (index == 0) {
             face.setCornerRadii(new float[]{outer, outer, inner, inner, inner, inner, inner, inner});
         } else {
