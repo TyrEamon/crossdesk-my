@@ -17,7 +17,7 @@ import java.util.Locale;
  * fixed breakpoint: the system font scale and longer bitrate strings decide what fits.
  */
 final class SessionStatsHud extends LinearLayout {
-    private static final int TEXT_SP = 10, PAD_DP = 6, MIN_WIDTH_DP = 44, ROWS = 6;
+    private static final int TEXT_SP = 10, PAD_DP = 4, MIN_WIDTH_DP = 44, ROWS = 6;
     private static final int COLOR = 0xFF9AA0A6;
     private static final int FULL = 0, COMPACT = 1, TIGHT = 2, HIDDEN = 3;
 
@@ -86,14 +86,10 @@ final class SessionStatsHud extends LinearLayout {
             setVisibility(GONE);
             return false;
         }
-        int y;
-        if (leftSide) {
-            y = top + ((bottom - top) - measuredHeight) / 2;
-        } else if (topSide) {
-            y = Math.max(0, top + pad);
-        } else {
-            y = Math.max(bottom, Math.min(height - measuredHeight, bottom + pad));
-        }
+        // The readout hugs the top-left corner of the screen, matching the UU layout:
+        // inside a side margin it clears the top edge, inside a top margin it sits
+        // above the picture. Bottom margins keep it flush with the bottom edge.
+        int y = bottomSide ? height - measuredHeight - pad : pad;
         y = Math.max(0, Math.min(y, Math.max(0, height - measuredHeight)));
         setX(pad);
         setY(y);

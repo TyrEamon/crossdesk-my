@@ -127,7 +127,7 @@ final class RemoteKeyboard extends LinearLayout {
         return editor.prepareShortcut();
     }
     /** Guard for chords sent from outside the keyboard panel (edge toolbar entries). */
-    boolean prepareExternalShortcut(){return prepareShortcut();}
+    boolean prepareExternalShortcut(){return !opened||prepareShortcut();}
     private void showShortcuts(){
         if(!opened||switching)return;
         if(computer){if(shortcuts)switchKeyboard();else{shortcuts=true;modifiers.clear();render();changed.run();}}

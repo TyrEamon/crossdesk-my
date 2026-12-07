@@ -662,6 +662,7 @@ final class SessionControls extends FrameLayout {
                 if(chord==null)return;
                 // Same composition guard the keyboard panel uses before sending a chord.
                 if(!keyboard.prepareExternalShortcut())return;
+                closeMenu();
                 actions.chord(chord.key,chord.modifiers);
             }
         }

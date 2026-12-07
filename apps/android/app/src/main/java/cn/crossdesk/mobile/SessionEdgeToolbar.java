@@ -158,9 +158,18 @@ final class SessionEdgeToolbar extends FrameLayout {
             int x = docked && bottomDock
                     ? Math.max(0, (containerWidth - railWidth) / 2)
                     : Math.max(0, containerWidth - railWidth - ui.dp(EDGE_DP));
-            int y = docked && bottomDock
-                    ? Math.max(0, containerHeight - railHeight - ui.dp(EDGE_DP))
-                    : clamp(video.top + (video.height() - railHeight) / 2, 0, containerHeight - railHeight);
+            int handleY = clamp(video.top + (video.height() - ui.dp(HANDLE_H_DP)) / 2,
+                    0, containerHeight - ui.dp(HANDLE_H_DP));
+            int y;
+            if (docked && bottomDock) {
+                y = Math.max(0, containerHeight - railHeight - ui.dp(EDGE_DP));
+            } else if (docked) {
+                // Docked rails hang from the top edge, matching the UU column.
+                y = clamp(video.top + ui.dp(EDGE_DP), 0, containerHeight - railHeight);
+            } else {
+                // The temporary rail opens level with its handle.
+                y = clamp(handleY, 0, containerHeight - railHeight);
+            }
             rail.setX(ymax(x, containerWidth, railWidth));
             rail.setY(Math.max(0, y));
             excludeEdge(rail);

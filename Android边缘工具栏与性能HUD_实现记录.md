@@ -68,3 +68,14 @@
 - PiP 下两个 overlay 全隐藏（`pictureInPicture` 时 `setVisibility(GONE)`）。
 - 会话页 `waiting`（连接中）期间 `RemoteViewport` 未 fit，`videoRect` 返回 false → 两个 overlay 隐藏，不会误压在画面上。
 - 工具栏贴边常驻时会吃掉画面边缘 56dp 宽的手势区（已上报手势排除），这是"不缩画面"的代价。
+## 8. 第二轮修复（真机首轮反馈）
+
+真机首轮（v1.7.8-20261207 第一版 APK）暴露两处问题，都已定位到根因：
+
+1. **「显示桌面」「展开所有窗口」按了没反应**。不是宿主平台不支持，是 Android 侧守卫用错场景：`SessionControls.edgeAction` 发码前调 `keyboard.prepareExternalShortcut()`，而它直通 `RemoteKeyboardInput.prepareShortcut()` 的 `if (!accepting || !finishEdit()) return false;`——`accepting` 只在键盘面板输入框获得焦点时为 true，面板关着就恒为 false，组合键被静默吞掉。改为 `prepareExternalShortcut(){return !opened||prepareShortcut();}`：面板没开就没有组词要等，直接放行；面板开着才走完整守卫。另外发送前补 `closeMenu()`，让操作面板收起、用户能看见桌面反应。
+2. **HUD 与工具栏都居中了，没贴角**。`SessionStatsHud.place()` 原本对左/上留白走「竖向居中」，竖屏还把文字压在画面顶边内侧；`SessionEdgeToolbar.place()` 对右侧停靠也走「画面垂直居中」。改为：HUD 一律贴屏幕左上角（左留白 → `x=pad,y=pad`；上留白 → 同样 `x=pad,y=pad`，落在画面之上；下留白 → 贴底），工具栏右侧停靠时 `y = video.top + EDGE_DP`，只有放大后的临时展开仍与把手对齐。
+3. `PAD_DP` 6 → 4，把左留白里可用宽度从 68dp 提到 72dp，分辨率那行更容易保住（判定仍以 `TextPaint.measureText` 实测为准，不做固定分档）。
+
+未改动的部分：`SessionAction` 的平台映射（Windows Win+D / Win+Tab；macOS 只给 Ctrl+↑ Mission Control；Linux 看桌面环境）。若宿主平台是 macOS/Linux 无法映射，这两个入口会自动不出现在栏里，不会留一个按了没反应的按钮。
+
+**待复验**：重跑 Actions 后装包，先只验这两条——点「显示桌面」看宿主是否真的回到桌面、点「展开所有窗口」看是否进任务视图；横屏看六行是否在左上角、右侧四按钮是否从顶部开始排。
