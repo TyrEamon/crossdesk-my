@@ -30,6 +30,12 @@ final class SessionControls extends FrameLayout {
         default String linuxDesktop() { return ""; }
         default boolean statsHudEnabled() { return true; }
         default void setStatsHudEnabled(boolean enabled) { }
+        /** New letterbox rail versus the classic floating orb; the two never share the screen. */
+        default boolean edgeToolbarEnabled() { return true; }
+        default void setEdgeToolbarEnabled(boolean enabled) { }
+        /** Folded state of the virtual mouse; it starts folded so it stops covering the picture. */
+        default boolean mouseCollapsed() { return true; }
+        default void setMouseCollapsed(boolean collapsed) { }
     }
     private final MobileUi ui;
     private final Actions actions;
@@ -147,6 +153,19 @@ final class SessionControls extends FrameLayout {
         statsHud = new SessionStatsHud(context, ui);
         addView(statsHud, new LayoutParams(-2, -2));
         statsHudEnabled = actions.statsHudEnabled();
+        edgeToolbarEnabled = actions.edgeToolbarEnabled();
+        applyEntryMode();
+    }
+    /** Only one entry point is ever on screen: the rail replaces the brand orb. */
+    private void applyEntryMode(){
+        if(edgeToolbar!=null)edgeToolbar.setModeEnabled(edgeToolbarEnabled);
+        positionEdgeUi();
+        syncEntryMode();
+    }
+    /** The orb is the fallback whenever the rail cannot be shown (no video rect yet, PiP). */
+    private void syncEntryMode(){
+        boolean rail = edgeToolbarEnabled && edgeToolbar != null && edgeToolbar.getVisibility() == VISIBLE;
+        orb.setVisibility(rail ? GONE : VISIBLE);
     }
     void setRelative(boolean value){relative=value;if(menu!=null&&menuPage.equals("controls"))openMenu("controls");}
     void setHostPlatform(String platform){
@@ -163,6 +182,9 @@ final class SessionControls extends FrameLayout {
     private SessionEdgeToolbar edgeToolbar;
     private SessionStatsHud statsHud;
     private boolean statsHudEnabled = true;
+    /** Rail mode hides the orb; classic mode hides the rail. Both stay implemented. */
+    private boolean edgeToolbarEnabled = true;
+    private final android.graphics.Rect menuAnchor = new android.graphics.Rect();
     private String hostPlatform = "";
     private final android.graphics.Rect videoRect = new android.graphics.Rect();
     private GamePadView gamePad;
@@ -222,10 +244,12 @@ final class SessionControls extends FrameLayout {
         mouseBar=bar;
         // Keep the bar above the video for split touch, and below the orb and menu.
         safeArea.addView(bar,controlsIndex,new FrameLayout.LayoutParams(ui.dp(VirtualMouseBar.WIDTH_DP),ui.dp(VirtualMouseBar.HEIGHT_DP),Gravity.TOP|Gravity.LEFT));
-        // A tap folds the bar into its pill; the pill expands it again. Both stay draggable.
+        // A tap folds the bar into its badge; the badge expands it again. Both stay draggable.
         drag(bar.dragHandle,bar,()->bar.setCollapsed(true));
         drag(bar.toggle,bar,()->bar.setCollapsed(false));
-        bar.onCollapsedChanged=this::positionMouse;
+        // The folded state is remembered per device, and the bar is folded on first use.
+        bar.setCollapsed(actions.mouseCollapsed());
+        bar.onCollapsedChanged=()->{actions.setMouseCollapsed(bar.collapsed());positionMouse();};
         bar.setVisibility(GONE);
     }
     void cancelMouseInput(){if(gameVideo!=null)gameVideo.releaseMouse();if(mouseBar!=null)mouseBar.cancelInput(); if(gameActive)gamePad.release();}
@@ -317,6 +341,9 @@ final class SessionControls extends FrameLayout {
                     float y = event.getY() - mouseBar.getTranslationY();
                     if (x >= 0 && y >= 0 && x < mouseBar.getWidth() && y < mouseBar.getHeight()) return false;
                 }
+                // The rail stays live while a panel is open, so its buttons keep working.
+                if (event.getActionMasked() == MotionEvent.ACTION_DOWN && edgeToolbarEnabled && edgeToolbar != null
+                        && edgeToolbar.touchHit(event.getX(), event.getY())) return false;
                 return super.dispatchTouchEvent(event);
             }
         };
@@ -335,11 +362,12 @@ final class SessionControls extends FrameLayout {
             scroll.setScrollBarStyle(View.SCROLLBARS_OUTSIDE_INSET);body.setPadding(0,0,ui.dp(6),0);
         }
         if(page.equals("controls")){
-            String[] labels={L10n.tr("键盘"),mouseVisible?L10n.tr("收起鼠标"):L10n.tr("虚拟鼠标"),relative?L10n.tr("相对鼠标"):L10n.tr("绝对鼠标"),L10n.tr("显示器"),L10n.tr("画面设置"),muted?L10n.tr("静音"):L10n.tr("声音"),L10n.tr("发送文件"),L10n.tr("网络状态"),"Ctrl+Alt+Del",L10n.tr("剪贴板"),L10n.tr("隐私屏"),L10n.tr(gameActive?"退出游戏模式":"游戏模式"),L10n.tr("原生触控"),L10n.tr("仅观看"),L10n.tr("自动旋转屏幕"),L10n.tr("性能监控")};
-            String[] icons={"keyboard","mouse","mouse","display","sliders","audio","folder","chart","lock","clipboard","eye","gamepad","mouse","monitor_eye","rotate","gauge"};
+            String[] labels={L10n.tr("键盘"),mouseVisible?L10n.tr("收起鼠标"):L10n.tr("虚拟鼠标"),relative?L10n.tr("相对鼠标"):L10n.tr("绝对鼠标"),L10n.tr("显示器"),L10n.tr("画面设置"),muted?L10n.tr("静音"):L10n.tr("声音"),L10n.tr("发送文件"),L10n.tr("网络状态"),"Ctrl+Alt+Del",L10n.tr("剪贴板"),L10n.tr("隐私屏"),L10n.tr(gameActive?"退出游戏模式":"游戏模式"),L10n.tr("原生触控"),L10n.tr("仅观看"),L10n.tr("自动旋转屏幕"),L10n.tr("性能监控"),L10n.tr("侧边工具栏")};
+            String[] icons={"keyboard","mouse","mouse","display","sliders","audio","folder","chart","lock","clipboard","eye","gamepad","mouse","monitor_eye","rotate","gauge","collapse"};
             Runnable[] clicks={()->{closeMenu();toggleKeyboard();},this::toggleMouse,actions::mouse,actions::display,()->openMenu("video"),actions::mute,actions::sendFile,()->openMenu("network"),actions::secureAttention,actions::clipboard,actions::togglePrivacy,this::toggleGame,this::toggleNativeTouch,this::toggleViewOnly,
                     () -> { actions.setAutoRotate(!actions.autoRotate()); openMenu("controls"); },
-                    () -> { boolean next = !statsHudEnabled; statsHudEnabled = next; actions.setStatsHudEnabled(next); positionEdgeUi(); openMenu("controls"); }};
+                    () -> { boolean next = !statsHudEnabled; statsHudEnabled = next; actions.setStatsHudEnabled(next); positionEdgeUi(); openMenu("controls"); },
+                    () -> { boolean next = !edgeToolbarEnabled; edgeToolbarEnabled = next; actions.setEdgeToolbarEnabled(next); applyEntryMode(); openMenu("controls"); }};
             menuColumns=controlColumns();
             java.util.List<Integer> visibleControls=new java.util.ArrayList<>();
             for(int index=0;index<labels.length;index++){
@@ -356,7 +384,8 @@ final class SessionControls extends FrameLayout {
             int controlCount=visibleControls.size();
             for(int row=0;row<(controlCount+menuColumns-1)/menuColumns;row++){LinearLayout line=ui.row();for(int col=0;col<menuColumns;col++){int position=row*menuColumns+col;if(position>=controlCount){View spacer=new View(getContext());LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,ui.dp(52),1);if(col>0)p.leftMargin=ui.dp(7);line.addView(spacer,p);continue;}int index=visibleControls.get(position);LinearLayout control=ui.column();control.setGravity(Gravity.CENTER);control.setBackground(ui.background(0xFFF0F0F2,10));MobileUi.Icon icon=ui.icon(icons[index],INK);control.addView(icon,ui.size(19,19));ui.gap(control,4);TextView caption=ui.text(labels[index],10,false);caption.setMaxLines(2);caption.setAutoSizeTextTypeUniformWithConfiguration(8,10,1,android.util.TypedValue.COMPLEX_UNIT_SP);caption.setGravity(Gravity.CENTER);control.addView(caption);control.setContentDescription(labels[index]);control.setClickable(true);control.setFocusable(true);control.setOnClickListener(v->clicks[index].run());
                     if ((index == 12 && gameVideo.nativeTouchEnabled()) || (index == 13 && gameSession.isViewOnly())
-                            || (index == 14 && actions.autoRotate()) || (index == 15 && statsHudEnabled)) {
+                            || (index == 14 && actions.autoRotate()) || (index == 15 && statsHudEnabled)
+                            || (index == 16 && edgeToolbarEnabled)) {
                         control.setSelected(true);
                         control.setBackground(ui.background(0xFFD5E7FF, 10));
                     }
@@ -377,7 +406,13 @@ final class SessionControls extends FrameLayout {
             settingRows.add(new SettingRow(body,2,L10n.tr("画面偏好"),RemoteVideoSettings.preferences(),new int[]{0,1,2}));renderVideoSettings();
         }
         ui.gap(menu,9);TextView disconnect=ui.action(L10n.tr("断开连接"),Color.WHITE,()->{closeMenu();closeKeyboard();actions.disconnect();});disconnect.setMinHeight(ui.dp(34));disconnect.setTextSize(14);disconnect.setBackground(ui.background(RED,8));menu.addView(disconnect,ui.size(-1,34));
-        addView(menu,new LayoutParams(panelWidth(getWidth()),panelHeight(getHeight())));orb.bringToFront();orb.setContentDescription(L10n.tr("收起远程控制菜单"));
+        addView(menu,new LayoutParams(panelWidth(getWidth()),panelHeight(getHeight())));
+        // The rail sits above the panel so its buttons stay reachable while the panel is open;
+        // classic mode keeps the orb on top as before.
+        if(edgeToolbarEnabled&&edgeToolbar!=null)edgeToolbar.bringToFront();else orb.bringToFront();
+        orb.setContentDescription(L10n.tr("收起远程控制菜单"));
+        // Start every page at its first row, even if a rebuild reused a scrolled position.
+        menuScroll.post(() -> menuScroll.scrollTo(0, 0));
         updateOrbIdleTimer();
     }
     private void renderPrivacy(){
@@ -526,12 +561,42 @@ final class SessionControls extends FrameLayout {
         scrollParams.height=LayoutParams.WRAP_CONTENT;scrollParams.weight=0;
         menu.measure(MeasureSpec.makeMeasureSpec(panelWidth(getMeasuredWidth()),MeasureSpec.EXACTLY),
                      MeasureSpec.makeMeasureSpec(0,MeasureSpec.UNSPECIFIED));
-        int contentHeight=menu.getMeasuredHeight();
+        // Autosized captions settle a hair taller once attached, so keep a small slack:
+        // an exact fit would leave the first row clipped inside the ScrollView.
+        int contentHeight=menu.getMeasuredHeight()+ui.dp(3);
         scrollParams.height=0;scrollParams.weight=1;
         menu.forceLayout();menuScroll.forceLayout();
         return Math.min(contentHeight,Math.max(1,height-ui.dp(16)));
     }
-    private void positionMenu(){if(menu==null)return;float x=orbDockedLeft?orb.getRight()+ui.dp(12):orb.getLeft()-ui.dp(12)-menu.getWidth();menu.setX(bound(x,ui.dp(8),getWidth()-menu.getWidth()-ui.dp(8)));menu.setY(bound(orb.getY(),ui.dp(8),getHeight()-menu.getHeight()-ui.dp(8)));}
+    private void positionMenu(){
+        if(menu==null)return;
+        int margin=ui.dp(8), gap=ui.dp(12);
+        int maxX=Math.max(margin,getWidth()-menu.getWidth()-margin);
+        int maxY=Math.max(margin,getHeight()-menu.getHeight()-margin);
+        // In rail mode the panel hangs off the operate button; the orb may not even be shown,
+        // so its coordinates are no longer a valid anchor. Pick the first side that fits:
+        // inner side of the rail, then above it, then whatever the clamp allows.
+        if(edgeToolbarEnabled&&edgeToolbar!=null&&edgeToolbar.actionRect(SessionAction.OPERATE,menuAnchor)){
+            float left=menuAnchor.left-gap-menu.getWidth();
+            if(left>=margin){
+                menu.setX(bound(left,margin,maxX));
+                menu.setY(bound(menuAnchor.top,margin,maxY));
+                return;
+            }
+            float above=menuAnchor.top-gap-menu.getHeight();
+            if(above>=margin){
+                menu.setX(bound(menuAnchor.left-menu.getWidth()+menuAnchor.width(),margin,maxX));
+                menu.setY(bound(above,margin,maxY));
+                return;
+            }
+            menu.setX(bound(menuAnchor.right+gap,margin,maxX));
+            menu.setY(bound(menuAnchor.top,margin,maxY));
+            return;
+        }
+        float x=orbDockedLeft?orb.getRight()+ui.dp(12):orb.getLeft()-ui.dp(12)-menu.getWidth();
+        menu.setX(bound(x,margin,maxX));
+        menu.setY(bound(orb.getY(),margin,maxY));
+    }
     private void layoutOrb() {
         int width = orb.getMeasuredWidth(), height = orb.getMeasuredHeight();
         int maxX = Math.max(0, getWidth() - width);
@@ -648,14 +713,16 @@ final class SessionControls extends FrameLayout {
             videoRect.set(0,0,width,height);
             edgeToolbar.setVisibility(GONE);
             statsHud.setVisibility(GONE);
+            syncEntryMode();
             return;
         }
         boolean zoomed=gameVideo.isZoomed();
         // Chrome never sits under the keyboard: the rail moves up or collapses to its handle.
         int chromeHeight=keyboard.isOpen()?Math.max(0,keyboard.getTop()):height;
         edgeToolbar.setGeometry(videoRect.left,videoRect.top,videoRect.right,videoRect.bottom,width,chromeHeight,zoomed,pictureInPicture);
-        if(!statsHudEnabled||pictureInPicture||keyboard.isOpen()){statsHud.setVisibility(GONE);return;}
+        if(!statsHudEnabled||pictureInPicture||keyboard.isOpen()){statsHud.setVisibility(GONE);syncEntryMode();return;}
         statsHud.place(videoRect.left,videoRect.top,videoRect.right,videoRect.bottom,width,height);
+        syncEntryMode();
     }
     private void edgeAction(SessionAction action){
         switch(action){

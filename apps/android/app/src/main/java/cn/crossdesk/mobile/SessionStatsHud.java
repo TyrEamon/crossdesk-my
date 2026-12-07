@@ -68,7 +68,10 @@ final class SessionStatsHud extends LinearLayout {
         boolean leftSide = marginLeft >= minimum + 2 * pad;
         boolean topSide = !leftSide && marginTop >= minimum + 2 * pad;
         boolean bottomSide = !leftSide && !topSide && marginBottom >= minimum + 2 * pad;
+        // A side margin has the full height; a top or bottom margin only has its own band, so the
+        // readout must fit vertically there or it would spill onto the picture.
         int available = leftSide ? marginLeft - 2 * pad : width - 2 * pad;
+        int band = leftSide ? height : topSide ? marginTop : marginBottom;
         int chosen = leftSide || topSide || bottomSide ? pick(available) : HIDDEN;
         if (chosen == HIDDEN) {
             mode = HIDDEN;
@@ -79,9 +82,9 @@ final class SessionStatsHud extends LinearLayout {
         show(chosen);
         applyValues();
         measure(MeasureSpec.makeMeasureSpec(available, MeasureSpec.AT_MOST),
-                MeasureSpec.makeMeasureSpec(height, MeasureSpec.AT_MOST));
+                MeasureSpec.makeMeasureSpec(band, MeasureSpec.AT_MOST));
         int measuredHeight = getMeasuredHeight();
-        if (getMeasuredWidth() > available || measuredHeight <= 0) {
+        if (getMeasuredWidth() > available || measuredHeight <= 0 || measuredHeight + 2 * pad > band) {
             mode = HIDDEN;
             setVisibility(GONE);
             return false;

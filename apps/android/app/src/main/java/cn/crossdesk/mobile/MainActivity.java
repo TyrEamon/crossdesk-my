@@ -631,6 +631,10 @@ public final class MainActivity extends Activity implements NativeSession.Listen
             }
             public boolean statsHudEnabled(){return sessionDefaults.getBoolean("statsHud",true);}
             public void setStatsHudEnabled(boolean enabled){sessionDefaults.edit().putBoolean("statsHud",enabled).apply();}
+            public boolean edgeToolbarEnabled(){return sessionDefaults.getBoolean("edgeToolbar",true);}
+            public void setEdgeToolbarEnabled(boolean enabled){sessionDefaults.edit().putBoolean("edgeToolbar",enabled).apply();}
+            public boolean mouseCollapsed(){return sessionDefaults.getBoolean("mouseCollapsed",true);}
+            public void setMouseCollapsed(boolean collapsed){sessionDefaults.edit().putBoolean("mouseCollapsed",collapsed).apply();}
             public void key(int code){sendKeyChord(code);}
             public boolean textEdit(int count,String value){return sendTextEdit(count,value);}
             public void chord(int code,int[] modifiers){sendKeyChord(code,modifiers);}public void shortcut(int code){MainActivity.this.shortcut(code);}public void text(String value){sendText(value);}
