@@ -154,6 +154,8 @@ final class SessionControls extends FrameLayout {
         addView(statsHud, new LayoutParams(-2, -2));
         statsHudEnabled = actions.statsHudEnabled();
         edgeToolbarEnabled = actions.edgeToolbarEnabled();
+        mobileNetwork = new MobileNetworkState(context);
+        statsHud.setNetwork(mobileNetwork.label());
         applyEntryMode();
     }
     /** Only one entry point is ever on screen: the rail replaces the brand orb. */
@@ -181,6 +183,8 @@ final class SessionControls extends FrameLayout {
     private RemoteVideoView gameVideo;
     private SessionEdgeToolbar edgeToolbar;
     private SessionStatsHud statsHud;
+    /** Access network of this phone; it describes the device, not the negotiated media route. */
+    private MobileNetworkState mobileNetwork;
     private boolean statsHudEnabled = true;
     /** Rail mode hides the orb; classic mode hides the rail. Both stay implemented. */
     private boolean edgeToolbarEnabled = true;
@@ -290,10 +294,12 @@ final class SessionControls extends FrameLayout {
     }
     void videoSize(int width,int height){waiting.setVisibility(GONE);if(gameActive)gamePad.setVisibility(VISIBLE);positionMouse();positionEdgeUi();}
     void resetVideoStatistics(){statistics(new RemoteNetworkStatistics.Snapshot(network.report,0,0,0,Double.NaN,network.rtt,network.remoteEncoder,network.localDecoder));}
-    void statistics(RemoteNetworkStatistics.Snapshot value){network=value;renderNetwork();if(statsHud!=null){statsHud.setSnapshot(value);if(statsHudEnabled&&!pictureInPicture)positionEdgeUi();}}
+    void statistics(RemoteNetworkStatistics.Snapshot value){network=value;renderNetwork();if(statsHud!=null){statsHud.setSessionMillis(gameSession==null?-1:gameSession.sessionMillis());statsHud.setNetwork(mobileNetwork==null?"":mobileNetwork.label());statsHud.setSnapshot(value);if(statsHudEnabled&&!pictureInPicture)positionEdgeUi();}}
     void videoSettings(RemoteVideoSettings value){
         settings=value;
         if(gameVideo!=null)gameVideo.setStreamFrameRate(value.applied.frameRate);
+        // The fallback quality is only a client guess until the remote acknowledges a request.
+        if(statsHud!=null)statsHud.setQuality(value.appliedRequestId>=0?value.applied.quality:-1);
         renderVideoSettings();
     }
     void displayResolutions(RemoteDisplayResolutions value,int display){resolutions=value;resolutionDisplay=display;renderResolutions();}
@@ -720,7 +726,7 @@ final class SessionControls extends FrameLayout {
         // Chrome never sits under the keyboard: the rail moves up or collapses to its handle.
         int chromeHeight=keyboard.isOpen()?Math.max(0,keyboard.getTop()):height;
         edgeToolbar.setGeometry(videoRect.left,videoRect.top,videoRect.right,videoRect.bottom,width,chromeHeight,zoomed,pictureInPicture);
-        if(!statsHudEnabled||pictureInPicture||keyboard.isOpen()){statsHud.setVisibility(GONE);syncEntryMode();return;}
+        if(!statsHudEnabled||pictureInPicture||keyboard.isOpen()||zoomed){statsHud.setVisibility(GONE);syncEntryMode();return;}
         statsHud.place(videoRect.left,videoRect.top,videoRect.right,videoRect.bottom,width,height);
         syncEntryMode();
     }
@@ -779,7 +785,7 @@ final class SessionControls extends FrameLayout {
         else updateOrbIdleTimer();
     }
     @Override protected void onAttachedToWindow(){super.onAttachedToWindow();if(android.os.Build.VERSION.SDK_INT<30)getViewTreeObserver().addOnGlobalLayoutListener(legacyKeyboardLayout);updateOrbIdleTimer();}
-    @Override protected void onDetachedFromWindow(){removeCallbacks(hideIdleOrb);getViewTreeObserver().removeOnGlobalLayoutListener(legacyKeyboardLayout);cancelMouseInput();super.onDetachedFromWindow();}
+    @Override protected void onDetachedFromWindow(){removeCallbacks(hideIdleOrb);getViewTreeObserver().removeOnGlobalLayoutListener(legacyKeyboardLayout);if(mobileNetwork!=null)mobileNetwork.stop();cancelMouseInput();super.onDetachedFromWindow();}
     @Override protected void onSizeChanged(int width,int height,int oldWidth,int oldHeight){super.onSizeChanged(width,height,oldWidth,oldHeight);post(this::constrainPanels);}
     private static float bound(float value,float min,float max){return Math.max(min,Math.min(value,Math.max(min,max)));}
 }

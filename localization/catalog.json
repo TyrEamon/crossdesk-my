@@ -16421,6 +16421,34 @@
       "pt-BR": "Desempenho",
       "tr": "Performans",
       "he": "ביצועים"
+    },
+    "移动网络": {
+      "zh-Hans": "移动网络",
+      "en": "Mobile",
+      "ru": "Мобильная сеть",
+      "zh-Hant": "行動網路",
+      "ja": "モバイル回線",
+      "ko": "모바일 네트워크",
+      "de": "Mobilfunk",
+      "fr": "Réseau mobile",
+      "es": "Red móvil",
+      "pt-BR": "Rede móvel",
+      "tr": "Mobil ağ",
+      "he": "רשת סלולרית"
+    },
+    "以太网": {
+      "zh-Hans": "以太网",
+      "en": "Ethernet",
+      "ru": "Ethernet",
+      "zh-Hant": "乙太網路",
+      "ja": "イーサネット",
+      "ko": "이더넷",
+      "de": "Ethernet",
+      "fr": "Ethernet",
+      "es": "Ethernet",
+      "pt-BR": "Ethernet",
+      "tr": "Ethernet",
+      "he": "אתרנט"
     }
   },
   "desktop": {
@@ -18207,7 +18235,9 @@
       "代理地址无效。请输入网络管理员提供的 HTTP 代理，例如 proxy.example:8080。",
       "操作",
       "展开所有窗口",
-      "性能监控"
+      "性能监控",
+      "移动网络",
+      "以太网"
     ],
     "ios": [
       "%1$@ 传输失败",

@@ -449,4 +449,6 @@
     <string name="text_ed31fbb483ee1b0a" formatted="false">"操作"</string>
     <string name="text_58d6d3a2ec4b6b4b" formatted="false">"展开所有窗口"</string>
     <string name="text_4c245d93853a5720" formatted="false">"性能监控"</string>
+    <string name="text_a5c27195f9e2117c" formatted="false">"移动网络"</string>
+    <string name="text_efe16032c92747f7" formatted="false">"以太网"</string>
 </resources>

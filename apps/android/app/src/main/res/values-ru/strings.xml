@@ -449,4 +449,6 @@
     <string name="text_ed31fbb483ee1b0a" formatted="false">"Действия"</string>
     <string name="text_58d6d3a2ec4b6b4b" formatted="false">"Все окна"</string>
     <string name="text_4c245d93853a5720" formatted="false">"Производительность"</string>
+    <string name="text_a5c27195f9e2117c" formatted="false">"Мобильная сеть"</string>
+    <string name="text_efe16032c92747f7" formatted="false">"Ethernet"</string>
 </resources>

@@ -449,4 +449,6 @@
     <string name="text_ed31fbb483ee1b0a" formatted="false">"操作"</string>
     <string name="text_58d6d3a2ec4b6b4b" formatted="false">"展開所有視窗"</string>
     <string name="text_4c245d93853a5720" formatted="false">"效能監控"</string>
+    <string name="text_a5c27195f9e2117c" formatted="false">"行動網路"</string>
+    <string name="text_efe16032c92747f7" formatted="false">"乙太網路"</string>
 </resources>

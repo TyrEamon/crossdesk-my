@@ -70,6 +70,13 @@ final class NativeSession implements AutoCloseable {
     }
     private boolean signalReady, joining, started;
     private volatile boolean connected, supportsTextInput, supportsRelativeMouse, supportsNativeTouch, supportsNativePen;
+    /** Set once per desktop session, when the transport first reports ready. */
+    private volatile long connectedAt;
+    /** Length of the current desktop session, or -1 before it is ready. */
+    long sessionMillis() {
+        long start = connectedAt;
+        return start <= 0 ? -1 : android.os.SystemClock.elapsedRealtime() - start;
+    }
     private volatile RemoteMouseInput.WheelBackend wheelBackend = RemoteMouseInput.WheelBackend.DEFAULT;
     RemoteMouseInput.WheelBackend wheelBackend() { return wheelBackend; }
     // Checked on submission so releases queued before switching retain their RTC order.
@@ -259,7 +266,11 @@ final class NativeSession implements AutoCloseable {
                     if (status == 1) {
                         if (connected) return; // Repeated transport readiness is the same desktop session.
                         verifiedKey = detail;
-                        connected = true; main.removeCallbacks(timeout);
+                        connected = true;
+                        // Session clock for the readout: this peer outlives the Activity, so a
+                        // recreated UI keeps counting instead of restarting at zero.
+                        connectedAt = android.os.SystemClock.elapsedRealtime();
+                        main.removeCallbacks(timeout);
                         nReady(handle,resolutionStore.load(host,port,remote).toString().getBytes(StandardCharsets.UTF_8));
                         audio = new AudioPlayer();
                         nControl(handle, 2, 1);
