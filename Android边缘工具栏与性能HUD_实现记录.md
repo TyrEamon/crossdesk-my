@@ -54,7 +54,16 @@
 
 下一步：push 后在 fork 上手动 dispatch `build-android.yml`（该 workflow 只有 `workflow_dispatch` / `workflow_call` / `pull_request`，没有 `push`，且 fork 需先在网页点一次启用 Actions），按编译日志修错后再装机看留白实际比例。
 
-## 6. 已知取舍
+## 6. 真机验收清单（第一轮测试 APK）
+
+装包后先看这两条，其余按需：
+
+1. **HUD 左侧位置是否协调**：横屏 16:9 下六行数据应整块竖向居中在左黑边里，与画面左边缘留 6dp；若视觉上偏上/偏下或压到状态栏，记下机型、分辨率、density 与截图。若留白只有 60dp 左右导致分辨率那行被判为放不下（自动降级成 5 行），属预期行为，不算缺陷——需要在真机上确认降级是否足够自然。
+2. **工具栏与 Android 返回手势是否冲突**：工具栏常驻时贴在右黑边，把手贴在屏幕右边缘。逐项验证：从屏幕右边缘向内滑能正常返回；工具栏按钮单击不误触返回；放大画面后把手临时展开时，横向滑动不误触发系统手势、也不误触发画面平移。
+
+已知取舍（不是缺陷）：PiP 下两个 overlay 全隐藏；连接中（`waiting`）未 fit 时同样隐藏；工具栏常驻会占掉画面边缘 56dp 宽的手势区（已上报 gesture exclusion）。
+
+## 7. 已知取舍
 
 - PiP 下两个 overlay 全隐藏（`pictureInPicture` 时 `setVisibility(GONE)`）。
 - 会话页 `waiting`（连接中）期间 `RemoteViewport` 未 fit，`videoRect` 返回 false → 两个 overlay 隐藏，不会误压在画面上。
