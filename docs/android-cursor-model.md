@@ -16,7 +16,7 @@
 
 **`virtualX/virtualY` 的起点不再靠猜。** 旧实现把首次位置硬算成"条左侧 + 上移 16dp"（旧 `applyViewport`），既与主机指针无关，又把可达范围夹在按键停车区内。现改为 `seedVirtualPointer()`：以宿主指针 `x/y`（`RemoteVideoView.java:71`，会话初值 0.5/0.5）为种子，只做 0..1 归一化 —— 这是唯一诚实的起点。
 
-**鼠标条默认是收起的。** `MainActivity.java:636` `getBoolean("mouseCollapsed", true)` → 首用即折叠。折叠只是同一个 View 改 LayoutParams，`virtualMouse` 仍非 null，绘制闸门照常生效 —— 折叠态本身不再意味着"永远没有箭头"（闸门②已按"是否按住虚拟键"判定，见 §4）。
+**鼠标条默认是收起的。** `MainActivity.java:636` `getBoolean("mouseCollapsed", true)` → 首用即折叠。折叠不是"另建一个 View"，而是同一个 View 改 LayoutParams（`VirtualMouseBar.java:127-140`，顺带 `cancelInput()` 放掉按下的键）。折叠的语义按产品口径定为 **"不用鼠标了"**：不画本地箭头、徽标不再跟随指针、拖徽标只挪徽标（`RemoteVideoView.dragMouseGrip`），徽标只剩两个作用 —— 点开与记住位置。展开后一切恢复：箭头按 §4 的闸门显示，按键跟随指针（默认 true）。
 
 ## 2. 成因（分级：已证实 / 待日志确认）
 
@@ -71,8 +71,10 @@ String skip = null;
 if (session.isViewOnly()) skip = "view-only";                     // ①
 else if (hardwarePointerDevice != NO_MOUSE) skip = "hardware";     // ①
 boolean bar = virtualMouse != null && Float.isFinite(virtualX) && Float.isFinite(virtualY);
+boolean folded = bar && virtualMouse.collapsed();                  // ①' 收起=不用鼠标
 if (skip == null) {
-    if (bar) { if (shape == 1 && !mouseInput.hasVirtualButton()) skip = "host-none"; }  // ②
+    if (folded) skip = "folded";
+    else if (bar) { if (shape == 1 && !mouseInput.hasVirtualButton()) skip = "host-none"; }  // ②
     else if (nativeTouch && !gameMode) skip = "native-touch";                            // ③
     else if (shape == 1) skip = "host-none";                                             // ③
 }
@@ -81,7 +83,8 @@ if (skip == null) {
 | 闸门 | 语义 |
 | --- | --- |
 | ① 仅观看 / 已接实体鼠标 | 由系统光标或观看模式负责，客户端不画 |
-| ② 条在屏上（含折叠态），主机 `shape == 1` | 只在**按住虚拟键**期间补画本地箭头：那一刻手指正压在点击落点上 |
+| ①' 已收起 | 收起代表"不用鼠标"：不画任何本地箭头，徽标是唯一留下的可见物 |
+| ② 条展开、主机 `shape == 1` | 只在**按住虚拟键**期间补画本地箭头：那一刻手指正压在点击落点上 |
 | ③ 无条 | 原生触摸时手指即指针；否则 `shape == 1`（`RemoteCursorShape::none`，`libs/wire/include/remote_cursor_shape.h:17-19`）才让位 |
 
 形状/位图链路：`NativeSession.onNativeCursor(...)`（`:344-355`）→ `MainActivity.java:1335` → `RemoteVideoView.java:207` → `Cursor.setAppearance`。`shape == 1` 时 `glyph.setLevel(0)` 用箭头兜底（level 1 是空槽）。
@@ -93,8 +96,9 @@ if (skip == null) {
 旧实现把**指针**夹在按键停车区里（`mouseBarFollowsPointer ? barMaxX : …` 与 `tipMaxY`），于是远端窗口右上角的按钮永远点不到。现在：
 
 - 指针范围 = 整个画面：`maxPointerX = getWidth()`、`maxPointerY = active.visibleHeight()`。**不为容纳按钮而缩小逻辑坐标范围。**
-- 按键围绕箭头翻转：`mouseBarPlacement(tipX, tipY, barWidth, barHeight, lift, gap, viewWidth, maxX, maxY)`（`RemoteVideoView.java:451-461`）—— 右侧放不下就翻到箭头左侧，下方放不下就翻到上方；都放不下才夹紧。
+- 按键围绕箭头翻转：`mouseBarPlacement(tipX, tipY, barWidth, barHeight, lift, gap, viewWidth, maxX, maxY)`（`RemoteVideoView.java`）—— 右侧放不下就翻到箭头左侧，下方放不下就翻到上方；都放不下才夹紧。
 - 箭头本身不动：主体让位于指针，而不是指针为主体挪窝。
+- 收起后徽标停在原位（`layoutMouseBarButtons` 的 `folded` 分支），不跟随指针，也不再充当"看不见的光标"。
 
 `MOUSE_BAR_FOLLOWS_POINTER` 在新版工具栏下默认 **true**（`MainActivity.java:616`、`:778`）；已存的 `false` 不被覆盖（`MainActivity.java:745` 只在 `preferences.contains(key)` 时复制设备配置）。`mouseCollapsed` 默认仍为 **true**（保留收起机制）。
 

@@ -142,7 +142,13 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
 
     void dragMouseGrip(float dx, float dy) {
         if (virtualMouse == null || (dx == 0 && dy == 0)) return;
-        if (mouseBarFollowsPointer) {
+        if (virtualMouse.collapsed()) {
+            // Folded, the badge is a launcher, not a pointer stick: dragging it
+            // parks the badge and leaves the remote pointer where it was.
+            manualBarX = virtualMouse.getTranslationX() + dx;
+            manualBarY = virtualMouse.getTranslationY() + dy;
+            layoutMouseBarButtons(viewport);
+        } else if (mouseBarFollowsPointer) {
             moveMouseBar(dx, dy);
         } else {
             manualBarX = virtualMouse.getTranslationX() + dx;
@@ -465,16 +471,28 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
         float gap = 6 * density;
         float maxY = mouseBarMaxY(active);
         float barX = barMaxX, barY = maxY;
-        if (mouseBarFollowsPointer) {
+        boolean folded = virtualMouse.collapsed();
+        if (mouseBarFollowsPointer && !folded) {
+            // Riding along with the pointer would turn the badge into a second
+            // cursor; only the open bar follows. Fold again and the badge starts
+            // from wherever the bar happened to be.
+            manualBarX = Float.NaN;
+            manualBarY = Float.NaN;
             float[] placement = mouseBarPlacement(active.left() + virtualX * active.width(),
                     active.top() + virtualY * active.height(), virtualMouse.getLayoutParams().width,
                     virtualMouse.getLayoutParams().height, virtualMouse.pointerLift, gap,
                     getWidth(), barMaxX, maxY);
             barX = placement[0];
             barY = placement[1];
-        } else if (!Float.isNaN(manualBarX)) {
-            barX = manualBarX;
-            barY = manualBarY;
+        } else {
+            if (folded && !Float.isFinite(manualBarX)) {
+                manualBarX = virtualMouse.getTranslationX();
+                manualBarY = virtualMouse.getTranslationY();
+            }
+            if (Float.isFinite(manualBarX)) {
+                barX = manualBarX;
+                barY = manualBarY;
+            }
         }
         virtualMouse.setTranslationX(Math.max(0, Math.min(barMaxX, barX)));
         virtualMouse.setTranslationY(Math.max(0, Math.min(maxY, barY)));
@@ -1146,8 +1164,13 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
             if (session.isViewOnly()) skip = "view-only";
             else if (hardwarePointerDevice != NO_MOUSE) skip = "hardware-pointer";
             boolean bar = virtualMouse != null && Float.isFinite(virtualX) && Float.isFinite(virtualY);
+            // Folded into the badge means the mouse is out of the way, so the arrow
+            // goes away with it; the badge stays parked where the bar was.
+            boolean folded = bar && virtualMouse.collapsed();
             if (skip == null) {
-                if (bar) {
+                if (folded) {
+                    skip = "folded";
+                } else if (bar) {
                     // A host cursor that is already painted into the frames owes a
                     // local cue only while a button is held: that is the moment the
                     // finger covers the spot the click lands on.
