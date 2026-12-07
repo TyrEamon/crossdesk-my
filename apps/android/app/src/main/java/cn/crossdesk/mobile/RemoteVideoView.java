@@ -1,6 +1,7 @@
 package cn.crossdesk.mobile;
 
 import android.content.Context;
+import android.content.pm.ApplicationInfo;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Insets;
@@ -11,6 +12,7 @@ import android.graphics.Rect;
 import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
+import android.util.Log;
 import android.view.PixelCopy;
 import android.view.GestureDetector;
 import android.view.InputDevice;
@@ -1086,6 +1088,7 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
         private final android.util.SparseArray<PointerIcon> icons = new android.util.SparseArray<>();
         private int shape;
         private RemoteCursorBitmap bitmap;
+        private long lastTraceAt;
 
         Cursor(Context context) {
             super(context); setClickable(true); setContentDescription(L10n.tr("远程桌面触控区域"));
@@ -1099,7 +1102,9 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
             if (shape == value && bitmap == image) return;
             shape = value;
             bitmap = image;
-            glyph.setLevel(shape);
+            // Level 1 is the empty "host draws it" slot; the arrow stands in when
+            // the bar has to show a cue of its own.
+            glyph.setLevel(shape == 1 ? 0 : shape);
             updateHardwareIcon();
             invalidate();
         }
@@ -1137,12 +1142,27 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
         @Override public boolean onTouchEvent(MotionEvent event) { return touch(event); }
         @Override public boolean performClick() { super.performClick(); aimMouseBar(); click(1, 2); return true; }
         @Override protected void onDraw(Canvas canvas) {
-            if (session.isViewOnly() || hardwarePointerDevice != NO_MOUSE || shape == 1) return;
-            boolean bar = virtualMouse != null && !Float.isNaN(virtualX);
-            if (!bar && nativeTouch && !gameMode) return;
+            String skip = null;
+            if (session.isViewOnly()) skip = "view-only";
+            else if (hardwarePointerDevice != NO_MOUSE) skip = "hardware-pointer";
+            boolean bar = virtualMouse != null && Float.isFinite(virtualX) && Float.isFinite(virtualY);
+            if (skip == null) {
+                if (bar) {
+                    // A host cursor that is already painted into the frames owes a
+                    // local cue only while a button is held: that is the moment the
+                    // finger covers the spot the click lands on.
+                    if (shape == 1 && !mouseInput.hasVirtualButton()) skip = "host-none";
+                } else if (nativeTouch && !gameMode) {
+                    skip = "native-touch";
+                } else if (shape == 1) {
+                    skip = "host-none";
+                }
+            }
             int size = bar ? barSize : normalSize;
             float px = viewport.left() + (bar ? virtualX : x) * viewport.width();
             float py = viewport.top() + (bar ? virtualY : y) * viewport.height();
+            trace(skip, bar, px, py);
+            if (skip != null) return;
             if (bitmap != null) {
                 bitmap.draw(canvas, px, py, cursorDesktopFit());
                 return;
@@ -1152,6 +1172,19 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
             glyph.setBounds(0, 0, size, size);
             glyph.draw(canvas);
             canvas.restoreToCount(saved);
+        }
+
+        /** Debug-only, throttled: proves which gate swallowed the arrow on device. */
+        private void trace(String skip, boolean bar, float px, float py) {
+            if ((getContext().getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) == 0) return;
+            long now = android.os.SystemClock.elapsedRealtime();
+            if (now - lastTraceAt < 500) return;
+            lastTraceAt = now;
+            Log.d("CrossDeskCursor", "skip=" + skip + " bar=" + bar + " shape=" + shape
+                    + " bitmap=" + (bitmap != null) + " shown=" + (getVisibility() == VISIBLE)
+                    + " hardware=" + hardwarePointerDevice + " virtual=" + virtualX + "," + virtualY
+                    + " absolute=" + x + "," + y + " viewport=" + viewport.left() + "," + viewport.top()
+                    + "," + viewport.width() + "," + viewport.height() + " draw=" + px + "," + py);
         }
     }
 }
