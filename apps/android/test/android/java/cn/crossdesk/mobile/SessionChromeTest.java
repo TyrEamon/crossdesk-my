@@ -60,4 +60,22 @@ public class SessionChromeTest {
         assertTrue(VirtualMouseBar.COLLAPSED_DP>=48);
         assertTrue(VirtualMouseBar.BADGE_DP<VirtualMouseBar.COLLAPSED_DP);
     }
+
+    @Test public void keysGiveWayToTheCornerThePointerReached(){
+        int width=96,height=136,view=1080;
+        float gap=6,liftPx=24,maxX=view-width-8,maxY=800;
+        // A tip at the far right keeps its place; the keys move to its left.
+        float[] right=RemoteVideoView.mouseBarPlacement(view-1,400,width,height,liftPx,gap,view,maxX,maxY);
+        assertTrue(right[0]+width<=view-1-gap+0.01f);
+        assertEquals(400+liftPx,right[1],0.01f);
+        // A tip at the top-right corner cannot dock below or to the right.
+        float[] corner=RemoteVideoView.mouseBarPlacement(view-1,0,width,height,liftPx,gap,view,maxX,0);
+        assertTrue(corner[0]>=0);
+        assertTrue(corner[0]+width<=view-1);
+        assertEquals(0,corner[1],0.01f);
+        // Away from the edges the keys still hang below-right of the tip.
+        float[] middle=RemoteVideoView.mouseBarPlacement(400,400,width,height,liftPx,gap,view,maxX,maxY);
+        assertEquals(400+gap,middle[0],0.01f);
+        assertEquals(400+liftPx,middle[1],0.01f);
+    }
 }

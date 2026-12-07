@@ -113,14 +113,24 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
     }
 
     private void aimMouseBar() {
-        if (virtualMouse != null && !Float.isNaN(virtualX)) {
+        if (virtualMouse != null && Float.isFinite(virtualX) && Float.isFinite(virtualY)) {
             setHardwarePointerDevice(NO_MOUSE);
             if (nativeTouchMovedPointer || x != virtualX || y != virtualY) mouseInput.move(virtualX, virtualY);
+            cursor.invalidate();
         }
+    }
+
+    private void seedVirtualPointer() {
+        // The host pointer is the only honest source at session start; the bar
+        // must not invent a position before the viewport has a real size.
+        float seedX = Float.isFinite(x) ? x : .5f, seedY = Float.isFinite(y) ? y : .5f;
+        virtualX = Math.max(0, Math.min(1, seedX));
+        virtualY = Math.max(0, Math.min(1, seedY));
     }
 
     void moveMouseBar(float dx, float dy) {
         if (virtualMouse == null || viewport.width() <= 0 || viewport.height() <= 0) return;
+        if (!Float.isFinite(virtualX) || !Float.isFinite(virtualY)) seedVirtualPointer();
         setHardwarePointerDevice(NO_MOUSE);
         virtualX = Math.max(0, Math.min(1, virtualX + dx / viewport.width()));
         virtualY = Math.max(0, Math.min(1, virtualY + dy / viewport.height()));
@@ -403,16 +413,13 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
         // The controls can lay out before the video has refitted to the new size.
         if (!active.isFittedTo(getWidth(), getHeight())) return;
         if (virtualMouse != null && !pictureInPicture && active.width() > 0) {
-            float lift = virtualMouse.pointerLift;
             float maxY = mouseBarMaxY(active);
-            float tipMaxY = Math.max(0, maxY - lift);
-            if (Float.isNaN(virtualX)) {
-                float density = getResources().getDisplayMetrics().density;
-                virtualX = active.normalizedX(barMaxX - 8 * density);
-                virtualY = active.normalizedY(tipMaxY - 16 * density);
-            }
-            float maxPointerX = mouseBarFollowsPointer ? barMaxX : getWidth() - 1;
-            float maxPointerY = mouseBarFollowsPointer ? tipMaxY : maxY + virtualMouse.getLayoutParams().height;
+            if (!Float.isFinite(virtualX) || !Float.isFinite(virtualY)) seedVirtualPointer();
+            // The pointer keeps the whole view as its range; only the bar is confined.
+            // Clamping the pointer to the bar's parking area used to make a remote
+            // window's top-right corner unreachable, so keys now flip around the tip.
+            float maxPointerX = getWidth();
+            float maxPointerY = Math.max(0, active.visibleHeight());
             if (nativeTouch) {
                 virtualX = active.clampMouseBarX(virtualX, getWidth() - 1);
                 virtualY = active.clampMouseBarY(virtualY, Math.max(0, active.visibleHeight() - 1));
@@ -435,16 +442,34 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
         float gap = 6 * getResources().getDisplayMetrics().density;
         return Math.max(0, Math.min(barMaxY, active.visibleHeight() - virtualMouse.getLayoutParams().height - gap));
     }
+    /**
+     * Where the keys sit around the pointer tip. The tip keeps its place: the bar
+     * flips left or up instead of pushing the pointer away from a remote corner.
+     */
+    static float[] mouseBarPlacement(float tipX, float tipY, int barWidth, int barHeight,
+                                     float lift, float gap, int viewWidth, float maxX, float maxY) {
+        float x = tipX + gap;
+        if (x + barWidth > viewWidth - gap) x = tipX - gap - barWidth;
+        float y = tipY + lift;
+        if (y > maxY) {
+            float above = tipY - lift - barHeight;
+            if (above >= 0) y = above;
+        }
+        return new float[]{Math.max(0, Math.min(maxX, x)), Math.max(0, Math.min(maxY, y))};
+    }
+
     private void layoutMouseBarButtons(RemoteViewport active) {
+        float density = getResources().getDisplayMetrics().density;
+        float gap = 6 * density;
         float maxY = mouseBarMaxY(active);
         float barX = barMaxX, barY = maxY;
         if (mouseBarFollowsPointer) {
-            float tipY = active.top() + virtualY * active.height();
-            barX = active.left() + virtualX * active.width();
-            barY = tipY + virtualMouse.pointerLift;
-            // Dock above the tip when the keys would extend below the view.
-            float above = tipY - virtualMouse.pointerLift - virtualMouse.getLayoutParams().height;
-            if (barY > maxY && above >= 0) barY = above;
+            float[] placement = mouseBarPlacement(active.left() + virtualX * active.width(),
+                    active.top() + virtualY * active.height(), virtualMouse.getLayoutParams().width,
+                    virtualMouse.getLayoutParams().height, virtualMouse.pointerLift, gap,
+                    getWidth(), barMaxX, maxY);
+            barX = placement[0];
+            barY = placement[1];
         } else if (!Float.isNaN(manualBarX)) {
             barX = manualBarX;
             barY = manualBarY;
