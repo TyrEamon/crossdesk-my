@@ -446,4 +446,7 @@
     <string name="text_fe51a8c86091b1e6" formatted="false">"HTTP 代理"</string>
     <string name="text_77ce4903b926b0cc" formatted="false">"留空時直接連線。"</string>
     <string name="text_d6c060d1b567d3bd" formatted="false">"代理位址無效。請輸入 HTTP 代理，例如 proxy.example:8080。"</string>
+    <string name="text_ed31fbb483ee1b0a" formatted="false">"操作"</string>
+    <string name="text_58d6d3a2ec4b6b4b" formatted="false">"展開所有視窗"</string>
+    <string name="text_4c245d93853a5720" formatted="false">"效能監控"</string>
 </resources>

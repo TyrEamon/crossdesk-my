@@ -446,4 +446,7 @@
     <string name="text_fe51a8c86091b1e6" formatted="false">"HTTP プロキシ"</string>
     <string name="text_77ce4903b926b0cc" formatted="false">"空欄にすると直接接続します。"</string>
     <string name="text_d6c060d1b567d3bd" formatted="false">"プロキシのアドレスが無効です。proxy.example:8080 のように HTTP プロキシを入力してください。"</string>
+    <string name="text_ed31fbb483ee1b0a" formatted="false">"操作"</string>
+    <string name="text_58d6d3a2ec4b6b4b" formatted="false">"すべてのウィンドウ"</string>
+    <string name="text_4c245d93853a5720" formatted="false">"パフォーマンス"</string>
 </resources>

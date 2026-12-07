@@ -119,6 +119,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
     private final Runnable documentTimeout=()->{if(documentSession!=null&&!foreground)end(L10n.tr("文件选择已超时，会话已结束"));};
     private RemoteVideoSettings videoSettings=new RemoteVideoSettings(1);
     private SharedPreferences sessionDefaults;
+    private RemoteShortcuts localShortcuts;
     private final android.os.Handler mainHandler=new android.os.Handler(android.os.Looper.getMainLooper());
     private Runnable videoSettingsTimeout;
     private RemoteDisplayResolutions displayResolutions=new RemoteDisplayResolutions();
@@ -624,6 +625,12 @@ public final class MainActivity extends Activity implements NativeSession.Listen
             public boolean layoutTextEnabled(){return useLayoutText() && !physicalKeyboard.hasShortcutModifier();}
             public void releasePhysicalKeys(){ releaseKeys(); }
             public void togglePrivacy(){if(ready&&session!=null)session.togglePrivacy();}
+            public String linuxDesktop(){
+                if (localShortcuts == null) localShortcuts = new RemoteShortcuts(MainActivity.this);
+                return localShortcuts.desktop();
+            }
+            public boolean statsHudEnabled(){return sessionDefaults.getBoolean("statsHud",true);}
+            public void setStatsHudEnabled(boolean enabled){sessionDefaults.edit().putBoolean("statsHud",enabled).apply();}
             public void key(int code){sendKeyChord(code);}
             public boolean textEdit(int count,String value){return sendTextEdit(count,value);}
             public void chord(int code,int[] modifiers){sendKeyChord(code,modifiers);}public void shortcut(int code){MainActivity.this.shortcut(code);}public void text(String value){sendText(value);}
@@ -652,6 +659,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         controls.setVirtualMouseVisible(virtualMousePreference.visible());
         controls.attachGamePad(session,video,sessionDefaults);
         video.videoBottomChanged = controls::videoBottomChanged;
+        video.viewportChanged = () -> { if (controls != null) controls.videoViewportChanged(); };
         controls.attachMouseBar(safeArea,safeArea.indexOfChild(root),new VirtualMouseBar(ui,video.mouseInput));
         privacyChanged();
         video.remoteFocusChanged = () -> {

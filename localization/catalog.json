@@ -16379,6 +16379,48 @@
       "pt-BR": "ID e IP direto",
       "tr": "Kimlik ve doğrudan IP",
       "he": "מזהה ו-IP ישיר"
+    },
+    "操作": {
+      "zh-Hans": "操作",
+      "en": "Actions",
+      "ru": "Действия",
+      "zh-Hant": "操作",
+      "ja": "操作",
+      "ko": "작업",
+      "de": "Aktionen",
+      "fr": "Actions",
+      "es": "Acciones",
+      "pt-BR": "Ações",
+      "tr": "İşlemler",
+      "he": "פעולות"
+    },
+    "展开所有窗口": {
+      "zh-Hans": "展开所有窗口",
+      "en": "All windows",
+      "ru": "Все окна",
+      "zh-Hant": "展開所有視窗",
+      "ja": "すべてのウィンドウ",
+      "ko": "모든 창",
+      "de": "Alle Fenster",
+      "fr": "Toutes les fenêtres",
+      "es": "Todas las ventanas",
+      "pt-BR": "Todas as janelas",
+      "tr": "Tüm pencereler",
+      "he": "כל החלונות"
+    },
+    "性能监控": {
+      "zh-Hans": "性能监控",
+      "en": "Performance",
+      "ru": "Производительность",
+      "zh-Hant": "效能監控",
+      "ja": "パフォーマンス",
+      "ko": "성능",
+      "de": "Leistung",
+      "fr": "Performances",
+      "es": "Rendimiento",
+      "pt-BR": "Desempenho",
+      "tr": "Performans",
+      "he": "ביצועים"
     }
   },
   "desktop": {
@@ -18162,7 +18204,10 @@
       "仅观看",
       "HTTP 代理",
       "留空时直接连接。",
-      "代理地址无效。请输入网络管理员提供的 HTTP 代理，例如 proxy.example:8080。"
+      "代理地址无效。请输入网络管理员提供的 HTTP 代理，例如 proxy.example:8080。",
+      "操作",
+      "展开所有窗口",
+      "性能监控"
     ],
     "ios": [
       "%1$@ 传输失败",

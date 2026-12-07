@@ -26,6 +26,10 @@ final class SessionControls extends FrameLayout {
         void sendFile(); void saveFile(); void secureAttention();
         default void releasePhysicalKeys() { }
         default void togglePrivacy() { }
+        /** Desktop environment of a Linux host; empty when unknown or not Linux. */
+        default String linuxDesktop() { return ""; }
+        default boolean statsHudEnabled() { return true; }
+        default void setStatsHudEnabled(boolean enabled) { }
     }
     private final MobileUi ui;
     private final Actions actions;
@@ -133,10 +137,22 @@ final class SessionControls extends FrameLayout {
             }
             return false;
         });
+        // The edge toolbar and the stats readout live in the letterbox, outside the picture.
+        edgeToolbar = new SessionEdgeToolbar(context, ui, new SessionEdgeToolbar.Listener() {
+            @Override public void onEdgeAction(SessionAction action) { edgeAction(action); }
+            @Override public boolean edgeBusy() { return menuOpen() || keyboard.isOpen(); }
+        });
+        edgeToolbar.setPlatform(hostPlatform, actions.linuxDesktop());
+        addView(edgeToolbar, new LayoutParams(-1, -1));
+        statsHud = new SessionStatsHud(context, ui);
+        addView(statsHud, new LayoutParams(-2, -2));
+        statsHudEnabled = actions.statsHudEnabled();
     }
     void setRelative(boolean value){relative=value;if(menu!=null&&menuPage.equals("controls"))openMenu("controls");}
     void setHostPlatform(String platform){
         keyboard.setPlatform(platform);
+        hostPlatform = platform == null ? "" : platform;
+        if (edgeToolbar != null) edgeToolbar.setPlatform(hostPlatform, actions.linuxDesktop());
         boolean visible="windows".equals(platform);
         if(secureAttentionVisible==visible)return;
         secureAttentionVisible=visible;
@@ -144,6 +160,11 @@ final class SessionControls extends FrameLayout {
     }
     private NativeSession gameSession;
     private RemoteVideoView gameVideo;
+    private SessionEdgeToolbar edgeToolbar;
+    private SessionStatsHud statsHud;
+    private boolean statsHudEnabled = true;
+    private String hostPlatform = "";
+    private final android.graphics.Rect videoRect = new android.graphics.Rect();
     private GamePadView gamePad;
     private boolean gameActive;
     boolean gameModeActive() { return gameActive; }
@@ -153,6 +174,7 @@ final class SessionControls extends FrameLayout {
         gameSession = session;
         gameVideo = video;
         inputDefaults = defaults;
+        if (edgeToolbar != null) edgeToolbar.setViewOnly(session.isViewOnly());
         if (!session.isViewOnly() && defaults.getBoolean("gameMode", false)) setGameActive(true);
         refreshTouchCapability();
         video.setStreamFrameRate(settings.applied.frameRate);
@@ -176,6 +198,7 @@ final class SessionControls extends FrameLayout {
         cancelMouseInput();
         gameSession.setViewOnly(enable);
         gameVideo.updateGestureExclusion();
+        if (edgeToolbar != null) edgeToolbar.setViewOnly(enable);
         setGameActive(!enable && inputDefaults.getBoolean("gameMode", false));
         refreshTouchCapability();
     }
@@ -207,6 +230,7 @@ final class SessionControls extends FrameLayout {
         pictureInPicture=value;
         if(value){cancelMouseInput();closeMenu();closeKeyboard();}
         setVisibility(value?GONE:VISIBLE);positionMouse();updateOrbIdleTimer();
+        positionEdgeUi();
     }
     private void toggleMouse(){cancelMouseInput();closeMenu();actions.virtualMouse();}
     /** The preference is owned by the activity so the settings page shares it. */
@@ -236,9 +260,9 @@ final class SessionControls extends FrameLayout {
         if (menuOpen()) closeMenu();
         else closeKeyboard();
     }
-    void videoSize(int width,int height){waiting.setVisibility(GONE);if(gameActive)gamePad.setVisibility(VISIBLE);positionMouse();}
+    void videoSize(int width,int height){waiting.setVisibility(GONE);if(gameActive)gamePad.setVisibility(VISIBLE);positionMouse();positionEdgeUi();}
     void resetVideoStatistics(){statistics(new RemoteNetworkStatistics.Snapshot(network.report,0,0,0,Double.NaN,network.rtt,network.remoteEncoder,network.localDecoder));}
-    void statistics(RemoteNetworkStatistics.Snapshot value){network=value;renderNetwork();}
+    void statistics(RemoteNetworkStatistics.Snapshot value){network=value;renderNetwork();if(statsHud!=null){statsHud.setSnapshot(value);if(statsHudEnabled&&!pictureInPicture)positionEdgeUi();}}
     void videoSettings(RemoteVideoSettings value){
         settings=value;
         if(gameVideo!=null)gameVideo.setStreamFrameRate(value.applied.frameRate);
@@ -307,10 +331,11 @@ final class SessionControls extends FrameLayout {
             scroll.setScrollBarStyle(View.SCROLLBARS_OUTSIDE_INSET);body.setPadding(0,0,ui.dp(6),0);
         }
         if(page.equals("controls")){
-            String[] labels={L10n.tr("键盘"),mouseVisible?L10n.tr("收起鼠标"):L10n.tr("虚拟鼠标"),relative?L10n.tr("相对鼠标"):L10n.tr("绝对鼠标"),L10n.tr("显示器"),L10n.tr("画面设置"),muted?L10n.tr("静音"):L10n.tr("声音"),L10n.tr("发送文件"),L10n.tr("网络状态"),"Ctrl+Alt+Del",L10n.tr("剪贴板"),L10n.tr("隐私屏"),L10n.tr(gameActive?"退出游戏模式":"游戏模式"),L10n.tr("原生触控"),L10n.tr("仅观看"),L10n.tr("自动旋转屏幕")};
-            String[] icons={"keyboard","mouse","mouse","display","sliders","audio","folder","chart","lock","clipboard","eye","gamepad","mouse","monitor_eye","rotate"};
+            String[] labels={L10n.tr("键盘"),mouseVisible?L10n.tr("收起鼠标"):L10n.tr("虚拟鼠标"),relative?L10n.tr("相对鼠标"):L10n.tr("绝对鼠标"),L10n.tr("显示器"),L10n.tr("画面设置"),muted?L10n.tr("静音"):L10n.tr("声音"),L10n.tr("发送文件"),L10n.tr("网络状态"),"Ctrl+Alt+Del",L10n.tr("剪贴板"),L10n.tr("隐私屏"),L10n.tr(gameActive?"退出游戏模式":"游戏模式"),L10n.tr("原生触控"),L10n.tr("仅观看"),L10n.tr("自动旋转屏幕"),L10n.tr("性能监控")};
+            String[] icons={"keyboard","mouse","mouse","display","sliders","audio","folder","chart","lock","clipboard","eye","gamepad","mouse","monitor_eye","rotate","gauge"};
             Runnable[] clicks={()->{closeMenu();toggleKeyboard();},this::toggleMouse,actions::mouse,actions::display,()->openMenu("video"),actions::mute,actions::sendFile,()->openMenu("network"),actions::secureAttention,actions::clipboard,actions::togglePrivacy,this::toggleGame,this::toggleNativeTouch,this::toggleViewOnly,
-                    () -> { actions.setAutoRotate(!actions.autoRotate()); openMenu("controls"); }};
+                    () -> { actions.setAutoRotate(!actions.autoRotate()); openMenu("controls"); },
+                    () -> { boolean next = !statsHudEnabled; statsHudEnabled = next; actions.setStatsHudEnabled(next); positionEdgeUi(); openMenu("controls"); }};
             menuColumns=controlColumns();
             java.util.List<Integer> visibleControls=new java.util.ArrayList<>();
             for(int index=0;index<labels.length;index++){
@@ -327,7 +352,7 @@ final class SessionControls extends FrameLayout {
             int controlCount=visibleControls.size();
             for(int row=0;row<(controlCount+menuColumns-1)/menuColumns;row++){LinearLayout line=ui.row();for(int col=0;col<menuColumns;col++){int position=row*menuColumns+col;if(position>=controlCount){View spacer=new View(getContext());LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,ui.dp(52),1);if(col>0)p.leftMargin=ui.dp(7);line.addView(spacer,p);continue;}int index=visibleControls.get(position);LinearLayout control=ui.column();control.setGravity(Gravity.CENTER);control.setBackground(ui.background(0xFFF0F0F2,10));MobileUi.Icon icon=ui.icon(icons[index],INK);control.addView(icon,ui.size(19,19));ui.gap(control,4);TextView caption=ui.text(labels[index],10,false);caption.setMaxLines(2);caption.setAutoSizeTextTypeUniformWithConfiguration(8,10,1,android.util.TypedValue.COMPLEX_UNIT_SP);caption.setGravity(Gravity.CENTER);control.addView(caption);control.setContentDescription(labels[index]);control.setClickable(true);control.setFocusable(true);control.setOnClickListener(v->clicks[index].run());
                     if ((index == 12 && gameVideo.nativeTouchEnabled()) || (index == 13 && gameSession.isViewOnly())
-                            || (index == 14 && actions.autoRotate())) {
+                            || (index == 14 && actions.autoRotate()) || (index == 15 && statsHudEnabled)) {
                         control.setSelected(true);
                         control.setBackground(ui.background(0xFFD5E7FF, 10));
                     }
@@ -607,12 +632,47 @@ final class SessionControls extends FrameLayout {
             }
         });
     }
+    /** The picture was refitted, zoomed, panned or lifted for the keyboard. */
+    void videoViewportChanged(){ positionEdgeUi(); }
+    private void positionEdgeUi(){
+        if(edgeToolbar==null||statsHud==null)return;
+        int width=getWidth(),height=getHeight();
+        if(width<=0||height<=0)return;
+        boolean known=gameVideo!=null&&gameVideo.videoRect(videoRect);
+        if(!known){
+            // Nothing to align to yet: showing chrome now would put it over the picture.
+            videoRect.set(0,0,width,height);
+            edgeToolbar.setVisibility(GONE);
+            statsHud.setVisibility(GONE);
+            return;
+        }
+        boolean zoomed=gameVideo.isZoomed();
+        // Chrome never sits under the keyboard: the rail moves up or collapses to its handle.
+        int chromeHeight=keyboard.isOpen()?Math.max(0,keyboard.getTop()):height;
+        edgeToolbar.setGeometry(videoRect.left,videoRect.top,videoRect.right,videoRect.bottom,width,chromeHeight,zoomed,pictureInPicture);
+        if(!statsHudEnabled||pictureInPicture||keyboard.isOpen()){statsHud.setVisibility(GONE);return;}
+        statsHud.place(videoRect.left,videoRect.top,videoRect.right,videoRect.bottom,width,height);
+    }
+    private void edgeAction(SessionAction action){
+        switch(action){
+            case OPERATE -> openMenu("controls");
+            case KEYBOARD -> {closeMenu();toggleKeyboard();}
+            default -> {
+                SessionAction.Chord chord=action.chord(hostPlatform,actions.linuxDesktop());
+                if(chord==null)return;
+                // Same composition guard the keyboard panel uses before sending a chord.
+                if(!keyboard.prepareExternalShortcut())return;
+                actions.chord(chord.key,chord.modifiers);
+            }
+        }
+    }
     void constrainPanels(){
         cancelMouseInput();
         if(menu!=null&&menuPage.equals("controls")&&menuColumns!=controlColumns())openMenu("controls");
         layoutOrb();
         if(menu!=null||keyboard.isOpen())requestLayout();
         positionMouse();
+        positionEdgeUi();
     }
     @Override protected void onMeasure(int widthSpec,int heightSpec){
         super.onMeasure(widthSpec,heightSpec);
@@ -639,6 +699,7 @@ final class SessionControls extends FrameLayout {
         positionMenu();
         positionMouse();
         positionPrivacyNotice();
+        positionEdgeUi();
     }
     @Override public void onWindowFocusChanged(boolean focused) {
         super.onWindowFocusChanged(focused);

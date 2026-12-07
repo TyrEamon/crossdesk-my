@@ -126,6 +126,8 @@ final class RemoteKeyboard extends LinearLayout {
         if(editor.hasPendingComposition()){Toast.makeText(getContext(),L10n.tr("请先选词或取消组词"),Toast.LENGTH_SHORT).show();return false;}
         return editor.prepareShortcut();
     }
+    /** Guard for chords sent from outside the keyboard panel (edge toolbar entries). */
+    boolean prepareExternalShortcut(){return prepareShortcut();}
     private void showShortcuts(){
         if(!opened||switching)return;
         if(computer){if(shortcuts)switchKeyboard();else{shortcuts=true;modifiers.clear();render();changed.run();}}

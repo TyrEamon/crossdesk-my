@@ -47,6 +47,8 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
     final RemoteMouseInput mouseInput;
     java.util.function.IntConsumer videoBottomChanged;
     Runnable remoteFocusChanged;
+    /** Fires on every fit, zoom, pan and keyboard lift, so edge chrome can re-lay out. */
+    Runnable viewportChanged;
     private VirtualMouseBar virtualMouse;
     private boolean mouseBarFollowsPointer;
     private boolean nativeTouchMovedPointer;
@@ -347,6 +349,20 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
         if (width != frameWidth || height != frameHeight) lastTapTime = -1;
         frameWidth = width; frameHeight = height; fit();
     }
+    /**
+     * Visible picture rectangle in this view's coordinates, clipped to the view. Returns
+     * false before the first fit, when there is no picture to describe yet.
+     */
+    boolean videoRect(Rect out) {
+        RemoteViewport active = pictureInPicture ? pictureInPictureViewport : viewport;
+        if (!active.isFittedTo(getWidth(), getHeight()) || active.width() <= 0 || active.height() <= 0) return false;
+        out.set(Math.max(0, Math.round(active.left())), Math.max(0, Math.round(active.top())),
+                Math.min(getWidth(), Math.round(active.left() + active.width())),
+                Math.min(getHeight(), Math.round(active.top() + active.height())));
+        return !out.isEmpty();
+    }
+    /** True while the user magnified the picture; the letterbox is no longer there. */
+    boolean isZoomed() { return viewport.isZoomed(); }
     void resetViewport() { releaseMouse(); viewport.reset(); applyViewport(); }
     void setKeyboardInset(int inset) {
         if (viewport.setKeyboardInset(inset, 18 * getResources().getDisplayMetrics().density)) {
@@ -413,6 +429,7 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
         mouseInput.viewportWidth = active.width(); mouseInput.viewportHeight = active.height();
         if (videoBottomChanged != null) videoBottomChanged.accept(Math.round(active.top() + active.height()));
         cursor.invalidate();
+        if (viewportChanged != null) viewportChanged.run();
     }
     private float mouseBarMaxY(RemoteViewport active) {
         float gap = 6 * getResources().getDisplayMetrics().density;
