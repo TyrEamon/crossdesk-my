@@ -14,9 +14,9 @@ import android.widget.FrameLayout;
 import android.widget.TextView;
 
 /**
- * Virtual mouse for touch sessions. The expanded face is one vertical rounded body: the two
- * buttons share the upper half, the wheel straddles the seam between them and the lower half
- * stays blank, carrying only the local drag and a tap that folds the body into its badge.
+ * Virtual mouse for touch sessions. The expanded face is one vertical rounded body: an 84dp key
+ * deck on top holds the two buttons with the wheel straddling their seam, and a 48dp strip below
+ * carries the drag grip and the tap that folds the body into its badge.
  *
  * <p>Only the face changes here: the pointer, button and wheel semantics still go through
  * {@link RemoteMouseInput}.
@@ -24,10 +24,11 @@ import android.widget.TextView;
 @SuppressLint("ViewConstructor")
 final class VirtualMouseBar extends FrameLayout {
     /** Expanded footprint is the body itself; the old close strip is gone. */
-    static final int WIDTH_DP = 96, HEIGHT_DP = 136;
-    /** Upper half ends here: 46% of the body, matching the approved sketch. */
-    static final int TOP_HALF_DP = 62;
-    static final int WHEEL_WIDTH_DP = 26, WHEEL_HEIGHT_DP = 48;
+    static final int WIDTH_DP = 120, HEIGHT_DP = 132;
+    /** Key deck on top, drag strip below: 84 + 48 fills the body exactly. */
+    static final int KEYS_DP = 84, DRAG_DP = 48;
+    /** The wheel rides the seam, so each key keeps about 48dp of reachable width. */
+    static final int WHEEL_WIDTH_DP = 24, WHEEL_HEIGHT_DP = 38;
     static final int COLLAPSED_DP = 48, BADGE_DP = 36;
     /** Deep translucent body so it reads over both light and dark remote desktops. */
     private static final int SHELL = 0xD9292C30, OUTLINE = 0x26FFFFFF, SEAM = 0x2EFFFFFF;
@@ -67,20 +68,21 @@ final class VirtualMouseBar extends FrameLayout {
         keys[1] = key(L10n.tr("鼠标滚轮，上下滑动，可滑出按键范围"), 1);
         keys[2] = key(L10n.tr("鼠标右键，按住并拖动，松开结束拖拽"), 2);
 
-        // Buttons share the upper half; the wheel is added last so it sits above their seam.
+        // Buttons share the key deck; the wheel is added last so it sits above their seam.
         body.addView(keys[0], half(Gravity.LEFT));
         body.addView(keys[2], half(Gravity.RIGHT));
         View seam = new View(ui.context);
         seam.setBackground(ui.background(SEAM, 0));
-        body.addView(seam, new LayoutParams(ui.dp(1), ui.dp(TOP_HALF_DP), Gravity.TOP | Gravity.CENTER_HORIZONTAL));
+        body.addView(seam, new LayoutParams(ui.dp(1), ui.dp(KEYS_DP), Gravity.TOP | Gravity.CENTER_HORIZONTAL));
         LayoutParams wheelParams = new LayoutParams(ui.dp(WHEEL_WIDTH_DP), ui.dp(WHEEL_HEIGHT_DP),
                 Gravity.TOP | Gravity.CENTER_HORIZONTAL);
-        wheelParams.topMargin = (ui.dp(TOP_HALF_DP) - ui.dp(WHEEL_HEIGHT_DP)) / 2;
+        wheelParams.topMargin = (ui.dp(KEYS_DP) - ui.dp(WHEEL_HEIGHT_DP)) / 2;
         body.addView(keys[1], wheelParams);
         View split = new View(ui.context);
         split.setBackground(ui.background(SEAM, 0));
         LayoutParams splitParams = new LayoutParams(ui.dp(WIDTH_DP), ui.dp(1), Gravity.TOP);
-        splitParams.topMargin = ui.dp(TOP_HALF_DP);
+        // The divider is drawn inside the deck so the two heights still add up to the body.
+        splitParams.topMargin = ui.dp(KEYS_DP - 1);
         body.addView(split, splitParams);
 
         dragHandle = new FrameLayout(ui.context);
@@ -89,11 +91,10 @@ final class VirtualMouseBar extends FrameLayout {
         grip.setBackground(ui.background(0x66FFFFFF, 2));
         FrameLayout.LayoutParams gripParams = new FrameLayout.LayoutParams(ui.dp(24), ui.dp(3),
                 Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
-        gripParams.bottomMargin = ui.dp(14);
+        gripParams.bottomMargin = ui.dp(12);
         dragHandle.addView(grip, gripParams);
-        LayoutParams handleParams = new LayoutParams(ui.dp(WIDTH_DP),
-                ui.dp(HEIGHT_DP - TOP_HALF_DP - 1), Gravity.TOP);
-        handleParams.topMargin = ui.dp(TOP_HALF_DP + 1);
+        LayoutParams handleParams = new LayoutParams(ui.dp(WIDTH_DP), ui.dp(DRAG_DP), Gravity.TOP);
+        handleParams.topMargin = ui.dp(KEYS_DP);
         body.addView(dragHandle, handleParams);
 
         toggle = new FrameLayout(ui.context);
@@ -115,7 +116,7 @@ final class VirtualMouseBar extends FrameLayout {
     }
 
     private LayoutParams half(int gravity) {
-        return new LayoutParams(ui.dp(WIDTH_DP / 2), ui.dp(TOP_HALF_DP), Gravity.TOP | gravity);
+        return new LayoutParams(ui.dp(WIDTH_DP / 2), ui.dp(KEYS_DP), Gravity.TOP | gravity);
     }
 
     boolean collapsed() { return collapsed; }
@@ -249,6 +250,9 @@ final class VirtualMouseBar extends FrameLayout {
 
     /** Flat, uniformly colored treads follow the finger, wrapping every 5 dp. */
     private static final class WheelKey extends TextView {
+        /** Tread band: narrower than the housing so the wheel reads as a wheel, not a slab. */
+        private static final float BAND_WIDTH_DP = 12, BAND_HEIGHT_DP = 30;
+
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Path clip = new Path();
         private final float density;
@@ -257,7 +261,7 @@ final class VirtualMouseBar extends FrameLayout {
         WheelKey(MobileUi ui) {
             super(ui.context);
             density = getResources().getDisplayMetrics().density;
-            clip.addRoundRect(new RectF(0, 0, 12, 24), 2, 2, Path.Direction.CW);
+            clip.addRoundRect(new RectF(0, 0, BAND_WIDTH_DP, BAND_HEIGHT_DP), 2, 2, Path.Direction.CW);
         }
 
         void advance(float distance) {
@@ -268,13 +272,14 @@ final class VirtualMouseBar extends FrameLayout {
         @Override protected void onDraw(Canvas canvas) {
             super.onDraw(canvas);
             canvas.save();
-            canvas.translate((getWidth() - 12 * density) / 2f, (getHeight() - 24 * density) / 2f);
+            canvas.translate((getWidth() - BAND_WIDTH_DP * density) / 2f,
+                    (getHeight() - BAND_HEIGHT_DP * density) / 2f);
             canvas.scale(density, density);
             canvas.clipPath(clip);
             paint.setColor(getCurrentTextColor());
-            for (int i = -1; i <= 6; i++) {
+            for (int i = -1; i <= 7; i++) {
                 float y = i * 5 + phase;
-                canvas.drawRect(0, y, 12, y + 1.5f, paint);
+                canvas.drawRect(0, y, BAND_WIDTH_DP, y + 1.5f, paint);
             }
             canvas.restore();
         }

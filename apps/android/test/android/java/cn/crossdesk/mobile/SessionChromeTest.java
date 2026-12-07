@@ -51,18 +51,22 @@ public class SessionChromeTest {
     }
 
     @Test public void mouseFootprintKeepsTheApprovedSketchRatio(){
-        assertTrue(Math.abs(VirtualMouseBar.WIDTH_DP*10-VirtualMouseBar.HEIGHT_DP*7)<=10);
-        assertTrue(VirtualMouseBar.WIDTH_DP>=88);
-        assertTrue(VirtualMouseBar.HEIGHT_DP>=120);
-        assertTrue(VirtualMouseBar.TOP_HALF_DP*2>=VirtualMouseBar.HEIGHT_DP);
-        assertTrue(VirtualMouseBar.HEIGHT_DP-VirtualMouseBar.TOP_HALF_DP>=40);
-        assertTrue(VirtualMouseBar.WHEEL_HEIGHT_DP<=VirtualMouseBar.TOP_HALF_DP);
+        // 120 x 132: five wide for every five and a half tall, the sketch's upright mouse.
+        assertEquals(VirtualMouseBar.WIDTH_DP*11,VirtualMouseBar.HEIGHT_DP*10);
+        assertEquals(VirtualMouseBar.HEIGHT_DP,VirtualMouseBar.KEYS_DP+VirtualMouseBar.DRAG_DP);
+        assertTrue(VirtualMouseBar.KEYS_DP>=80);
+        assertTrue(VirtualMouseBar.DRAG_DP>=44);
+        assertTrue(VirtualMouseBar.WHEEL_WIDTH_DP<VirtualMouseBar.WIDTH_DP/2);
+        assertTrue(VirtualMouseBar.WHEEL_HEIGHT_DP>=36&&VirtualMouseBar.WHEEL_HEIGHT_DP<=40);
+        assertTrue(VirtualMouseBar.WHEEL_HEIGHT_DP<=VirtualMouseBar.KEYS_DP);
+        // Each key still offers roughly 48dp of reach once the wheel takes the seam.
+        assertTrue(VirtualMouseBar.WIDTH_DP/2-VirtualMouseBar.WHEEL_WIDTH_DP/2>=48);
         assertTrue(VirtualMouseBar.COLLAPSED_DP>=48);
         assertTrue(VirtualMouseBar.BADGE_DP<VirtualMouseBar.COLLAPSED_DP);
     }
 
     @Test public void keysGiveWayToTheCornerThePointerReached(){
-        int width=96,height=136,view=1080;
+        int width=VirtualMouseBar.WIDTH_DP,height=VirtualMouseBar.HEIGHT_DP,view=1080;
         float gap=6,liftPx=24,maxX=view-width-8,maxY=800;
         // A tip at the far right keeps its place; the keys move to its left.
         float[] right=RemoteVideoView.mouseBarPlacement(view-1,400,width,height,liftPx,gap,view,maxX,maxY);

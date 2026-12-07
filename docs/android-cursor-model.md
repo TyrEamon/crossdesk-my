@@ -16,6 +16,8 @@
 
 **`virtualX/virtualY` 的起点不再靠猜。** 旧实现把首次位置硬算成"条左侧 + 上移 16dp"（旧 `applyViewport`），既与主机指针无关，又把可达范围夹在按键停车区内。现改为 `seedVirtualPointer()`：以宿主指针 `x/y`（`RemoteVideoView.java:71`，会话初值 0.5/0.5）为种子，只做 0..1 归一化 —— 这是唯一诚实的起点。
 
+**鼠标条几何（定稿）。** 120×132dp：上 84dp 按键区（左右各占半边 = 每键 60dp，滚轮 24dp 骑中缝覆盖 12dp，**每键仍留约 48dp 可按**），下 48dp 拖动条，滚轮 24×38dp 居中于按键区（`VirtualMouseBar.java:26-32`）。两个高度之和等于总高，分隔线画在按键区内部 1dp，不额外占位。收起仍是 48dp 触达 / 36dp 圆底。
+
 **鼠标条默认是收起的。** `MainActivity.java:636` `getBoolean("mouseCollapsed", true)` → 首用即折叠。折叠不是"另建一个 View"，而是同一个 View 改 LayoutParams（`VirtualMouseBar.java:127-140`，顺带 `cancelInput()` 放掉按下的键）。折叠的语义按产品口径定为 **"不用鼠标了"**：不画本地箭头、徽标不再跟随指针、拖徽标只挪徽标（`RemoteVideoView.dragMouseGrip`），徽标只剩两个作用 —— 点开与记住位置。展开后一切恢复：箭头按 §4 的闸门显示，按键跟随指针（默认 true）。
 
 ## 2. 成因（分级：已证实 / 待日志确认）
