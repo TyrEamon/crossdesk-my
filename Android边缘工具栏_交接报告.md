@@ -49,11 +49,11 @@
 ```java
 enum SessionAction {
     OPERATE("操作","sliders"), KEYBOARD("键盘","keyboard"),
-    SHOW_DESKTOP("显示桌面","display"), ALL_WINDOWS("展开所有窗口","stack");
-    static final int SUPER=0x5B, CTRL=0x11, D=0x44, TAB=0x09, UP=0x26, F11=0x7A, PAUSE=0x13;
-    record Chord(int key,int[] modifiers){}
-    static List<SessionAction> visible(boolean viewOnly,String os,String linuxDesktop)
-    Chord chord(String os,String linuxDesktop)
+    SHOW_DESKTOP("显示桌面","display"), SHOW_WINDOWS("展开所有窗口","stack");
+    private static final int SUPER=91, CTRL=17, D=68, TAB=9, UP=38;
+    static final class Chord { final int key; final int[] modifiers; }
+    static List<SessionAction> visible(String platform,String linuxDesktop,boolean viewOnly)
+    Chord chord(String platform,String linuxDesktop)
 }
 ```
 
@@ -62,12 +62,11 @@ enum SessionAction {
 | 平台 | 显示桌面 | 展开所有窗口 |
 | --- | --- | --- |
 | windows | Win+D | Win+Tab |
-| macos | 不提供 | Ctrl+↑（Mission Control） |
-| linux gnome/ubuntu/unity | Super+D | Super |
-| linux kde/plasma | Super+D | 不提供 |
-| 其它/未知 | Super+D | 不提供 |
+| macos | 不提供（`null`） | Ctrl+↑（Mission Control） |
+| linux 且桌面为 `gnome` | Super+D | Super（仅 Super 修饰） |
+| 其它 linux 桌面 / 未知 | 不提供（`null`） | 不提供（`null`） |
 
-`chord(...)` 返回 null 的项**不会出现在栏里**（`visible()` 过滤），所以不会留一个按了没反应的按钮。仅观看模式下只剩「操作」「键盘」。
+`chord(...)` 返回 null 的项**不会出现在栏里**（`visible()` 过滤），所以不会留一个按了没反应的按钮。仅观看模式（`viewOnly`）下**只保留「操作」**：键盘与两个快捷键都不下发。
 
 ### SessionEdgeToolbar
 
@@ -173,7 +172,7 @@ boolean prepareShortcut() {
 - 连接中（`waiting`）未 fit 时 `videoRect` 返回 false，overlay 隐藏，不会压在画面上。
 - 键盘弹起时 HUD 隐藏、工具栏按 `keyboard.getTop()` 上收，避免被输入法盖住。
 - 工具栏常驻会吃掉画面边缘 56dp 宽的手势区。
-- 鼠标条折叠状态不持久化，重连后回到三键形态。
+- 鼠标条的展开/收起状态按设备持久化（`sessionDefaults` 键 `mouseCollapsed`，首次默认收起）；重连后沿用上次状态。
 - 新文案走 `L10n.tr`，缺失 key 时回退成 key 原文本身（中文），不会崩。
 
 ## 9. 容易踩的实现细节
@@ -183,3 +182,52 @@ boolean prepareShortcut() {
 - `SessionStatsHud` 的 `Mode` 常量是 `int`（`FULL=0/COMPACT=1/TIGHT=2/HIDDEN=3`），不是枚举。
 - `RemoteViewport` 的 `isZoomed()` 判据是 `scale > 1.001f`，不是 `!= 1`。
 - 新增本地化文案要同时改 `localization/catalog.json`、12 个 `strings.xml` 和 `LocalizationKeys.java`（有 `localization/generate.py` 可跑）。
+
+## 10. 第二轮：鼠标布局修订与工具栏/HUD/面板收口
+
+任务书是 `CrossDesk_Android_V2_整改任务_鼠标布局修订.md`（111 行），以手绘稿为准重做了这个控件，并把工具栏、HUD、操作面板三处一起收口。硬约束：不缩画面、不动协议/JNI/鉴权/解码、不删功能、不改 `dev`。
+
+### 10.1 虚拟鼠标（`VirtualMouseBar`）
+
+- 展开态是**一个**竖向圆角矩形：`WIDTH_DP=96`、`BODY_HEIGHT_DP=136`（≈7:10，`BODY_DP=96`），上方 48dp 是**外框外的收起按钮条**（`STRIP_DP=48`、`COLLAPSE_DP=48` 热区，内含 30dp 圆钮），主体总高 `HEIGHT_DP=180`。
+- 上半部 `TOP_HALF_DP=62`（136 的 46%）：左右键各占半宽（`half(Gravity.LEFT/RIGHT)`，各 48dp），中间 1dp 竖向分隔线；**滚轮 26×48dp 居中跨分隔线**、位于上半部中央（`topMargin=(62-48)/2`），作为 `body` 的最后一个子 View 叠在左右键之上，因此左右键的热区天然避开滚轮。
+- `TOP_HALF_DP` 下方一条 1dp 横向分隔线，下半部是**整块留白的 `dragHandle`**（只用于拖动整个控件，不加触控板、不发远端点击）。
+- 收起态：根容器 `48×48dp`（热区），内部 36dp 圆底 + 20dp 鼠标图标；点一下 `setCollapsed(false)` 展开。
+- **折叠状态持久化**：`SessionControls.attachMouseBar` 里 `bar.setCollapsed(actions.mouseCollapsed())`（默认 `true`），`bar.onCollapsedChanged=()->{actions.setMouseCollapsed(bar.collapsed());positionMouse();}`；键名 `mouseCollapsed`，存 `sessionDefaults`。
+- 改尺寸必须**改父容器装进去的那个 LayoutParams 实例**再 `setLayoutParams`（`FrameLayout.LayoutParams`），新建 `LinearLayout.LayoutParams` 会在 `onMeasure` 强转时崩。
+- `positionMouse()` 不再引用常量，改读 `mouseBar.getLayoutParams()` 的 `width/height` 算右/下边界，所以展开收起自动重定位；`RemoteVideoView` 的 `mouseBarMaxY()/layoutMouseBarButtons()/aimMouseBar()` 本来就是现算高度，无需改。
+- 输入层一行没动：`virtualButton(left,down)`、`drag(dx,dy)`、`scroll(±1)`、`releaseAll()` 语义与按下/释放/长按/拖拽/中键全部保留；`cancelInput()` 仍在收起、禁用、断开、失焦（`onWindowFocusChanged` / `onDetachedFromWindow`）时调用。
+
+### 10.2 右侧工具栏（`SessionEdgeToolbar`）
+
+- `rebuild()` 顺序仍是 操作 → 键盘 → 显示桌面 → 展开所有窗口（`SessionAction` 枚举声明序）。
+- 停靠时**按可用高度等距分布**：`applySpacing(gap,horizontal)` 给每个按钮设 `topMargin/leftMargin=gap`，尾隙放进 `rail` 的 padding，`gap=max(EDGE_DP,(band-count*each)/(count+1))`；横屏 `band=video.height()`，竖屏（底部横排）`band=containerWidth`。
+- 间距只在**真的变化时**才 `setPadding`/`setLayoutParams`：`place()` 是在 `onLayout` 里跑的，无条件设参数会 requestLayout 自激成死循环。
+- 右侧停靠 `x=containerWidth-railWidth-EDGE_DP`、`y=clamp(video.top,…)`；底部横排 `x=0`、`y=containerHeight-railHeight-EDGE_DP`；空间不足/放大（`zoomed`）退 26×48dp 贴边手柄，临时展开时手柄与栏同高。
+- 不再对整条 `rail` 上报 gesture exclusion（等距拉满后它会占满整条右边），只上报单个按钮与手柄。
+- 背影全透明，只有线性图标 + 10sp 浅灰字（`LABEL_COLOR=0xFFC7CCD4`），无全高背景板；单按钮 `minWidth/minHeight=56dp`，栏宽 `RAIL_DP=60`。
+- `actionRect(SessionAction,Rect)`：返回某个可见按钮在本 overlay 坐标系里的真实矩形，供面板锚定；`touchHit(x,y)`：判断触点是否落在按钮或手柄上，供菜单 shield 放行。
+- `setModeEnabled(boolean)`：经典模式把整条栏 `GONE` 并把临时展开复位。
+
+### 10.3 HUD（`SessionStatsHud`）
+
+- 贴屏幕**左上角**：`setX(pad)`；`y=pad`（左留白/上留白）或 `y=height-measuredHeight-pad`（下留白）。
+- 同一坐标系里**宽高都校验**：`available` 与 `band` 分别由选中留白算出，`measure(AT_MOST available, AT_MOST band)` 后若 `measuredWidth>available` 或 `measuredHeight+2*pad>band` 就整块隐藏，绝不压画面。
+- 六行不变（FPS / 视频入向码率 / RTT / 视频丢包 / 串流分辨率 / P2P-TURN）；宽度不够仍按 `FULL→COMPACT→TIGHT→HIDDEN` 降档，丢行不截断；分辨率原样 `width × height`，未知 `—`（`RemoteNetworkStatistics.resolution()`）。
+
+### 10.4 操作面板（`SessionControls`）
+
+- 入口模式：`edgeToolbarEnabled`（`sessionDefaults` 键 `edgeToolbar`，默认 `true`）。面板「侧边工具栏」一项可切换；`applyEntryMode()` 只让一个入口在屏上，`syncEntryMode()` 在 rail 无法显示（无 `videoRect`、PiP）时把品牌悬浮球放回来兜底。
+- `positionMenu()`：rail 模式下按 `edgeToolbar.actionRect(OPERATE,…)` 定位，依次尝试「按钮内侧 → 按钮上方 → 按钮右侧」，夹在 8dp 边距内；经典模式仍用 `orb` 的左右侧。
+- 面板打开时 `edgeToolbar.bringToFront()`，并用 shield 的 `dispatchTouchEvent` 对 `touchHit` 放行，所以不挡右侧栏、再点「操作」可关闭；外部点击仍走 shield 关闭。
+- **第一排图标被裁切的修法**：`panelHeight()` 里给自然高度加 `ui.dp(3)` 余量（截图里 ScrollView 视口比内容少约一行图标的零头，滚动位置落到最底导致首行上沿被切），并在 `addView` 后 `menuScroll.post(… scrollTo(0,0))`，每次开页都从第一行开始。
+
+### 10.5 两个快捷键
+
+链路核对完毕，未改宿主注入层：`SessionControls.edgeAction()` →（`chord==null` 直接 return，仅观看/平台不支持即无按钮）→ `keyboard.prepareExternalShortcut()`（面板没开时恒 `true`）→ `closeMenu()` → `actions.chord(key,mods)` → `MainActivity.sendKeyChord(code,mods)`（用 `physicalKeyboard` 计算真正要补的修饰键）→ `NativeSession.chord(code,addedModifiers,releaseKey)`（先按修饰键、再按主键，`finally` 里逆序释放）。
+
+### 10.6 验证状态（**不要当成已通过**）
+
+- 本机仍无 JDK / Android SDK / `adb`，`ANDROID_HOME` 为空 → **本轮改动没有本地编译，也没有上机**。
+- 已做的是静态核对：所有新方法在同一包内可见性正确、`labels/icons/clicks` 三个数组等长（17 项）、扩展 `Actions` 的两个默认方法在 `MainActivity` 的匿名实现里都有覆写、`LayoutParams` 强转类型与父容器一致。
+- 未验证：竖向鼠标的实际手感与比例、等距分布在各分辨率下的观感、HUD 在顶部留白里的高度判定、面板首行是否还裁切、模式切换后的菜单文案与可访问性状态。
